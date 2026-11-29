@@ -30,12 +30,15 @@
     "Core/Integrations/QontoInvoiceTransmissionTest.php": "Needs the provider HTTP endpoint answered by a server-side fake.",
     "Core/Integrations/SuperPdpInvoiceTransmissionTest.php": "Needs the provider HTTP endpoint answered by a server-side fake.",
     "Core/Integrations/QontoEInvoiceGenerationTest.php": "Needs the provider HTTP endpoint answered by a server-side fake.",
-    "Core/Integrations/LetsPeppolEInvoiceGenerationTest.php": "Needs the Schematron toolchain and a provider fake on the server."
+    "Core/Integrations/LetsPeppolEInvoiceGenerationTest.php": "Needs the Schematron toolchain and a provider fake on the server.",
+    "Payments/PaypalCreateOrderRequestTest.php": "Needs the PayPal HTTP client replaced by a fake armed per request, and reads the request that fake captured (PAYPAL_MOCK_REQUEST_CAPTURE).",
+    "Payments/StripeCallbackPaymentStatusTest.php": "Needs the Stripe HTTP client replaced by a fake armed per request (STRIPE_MOCK_RESPONSES): the e2e servers are fixed at start and must never call Stripe."
   },
   "exemptMethods": {
     "Invoices/InvoicesControllerTest.php::it_deletes_a_sent_invoice_when_global_invoice_deletion_is_enabled": "ENABLE_INVOICE_DELETION is an environment switch read per request in PHPUnit; the e2e servers are fixed at start and other specs rely on sent invoices being undeletable.",
     "Invoices/CronRecurControllerTest.php::it_claims_the_recurring_invoice_before_it_draws_a_number_from_the_invoice_group": "Asserts the order of two queries inside one request (claim before number draw): it needs a hook inside the request, not a browser.",
-    "Core/Users/UsersDeleteAuthorizationTest.php::it_ends_the_open_session_of_an_admin_who_was_deleted": "Needs one user's browser session to stay alive while another user logs in. In the e2e harness a successful login in a second client ends the first client's session (plain curl cannot reproduce it; cause not isolated), so the 'live before, dead after the delete' contrast cannot be set up."
+    "Core/Users/UsersDeleteAuthorizationTest.php::it_ends_the_open_session_of_an_admin_who_was_deleted": "Needs one user's browser session to stay alive while another user logs in. In the e2e harness a successful login in a second client ends the first client's session (plain curl cannot reproduce it; cause not isolated), so the 'live before, dead after the delete' contrast cannot be set up.",
+    "Payments/PaymentInformationDirectRouteTest.php::it_exposes_nothing_but_the_constructor_and_form_as_public_methods": "Parses the controller source and lists its public methods: a structural check with no request. The routes it protects are mirrored in payment-information-direct-route.spec.js."
   },
   "backlog": {
     "Clients/UserClientsControllerTest.php": [

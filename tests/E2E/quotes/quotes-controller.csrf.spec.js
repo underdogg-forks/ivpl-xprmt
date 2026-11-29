@@ -112,6 +112,45 @@ test.describe('Quotes — guest portal', () => {
     });
   }
 
+  test('it redirects the index to the open quotes', async ({ browser }) => {
+    /* Arrange: GuestQuotesControllerTest states the same redirect at the HTTP level */
+    const { context } = await portal(browser);
+
+    /* Act */
+    const response = await context.request.get('/guest/quotes', { maxRedirects: 0 });
+    const open = await context.request.get('/guest/quotes/status/open');
+
+    /* Assert */
+    expect(response.status()).toBeGreaterThanOrEqual(300);
+    expect(response.status()).toBeLessThan(400);
+    expect(new URL(response.headers().location, E2E_CSRF_BASE_URL).pathname.replace(/^\/index\.php/, '')).toBe('/guest/quotes/status/open');
+    expect(open.status()).toBe(200);
+    await context.close();
+  });
+
+  for (const [label, [filter, shown, hidden]] of Object.entries(STATUS_FILTERS)) {
+    test(`it filters the listing by status without crossing clients (${label})`, async ({ browser }) => {
+      /* Arrange */
+      const { ownClient, otherClient, context } = await portal(browser);
+      seedGuestQuote(ownClient, DRAFT, 'OWN-DRAFT');
+      seedGuestQuote(ownClient, SENT, 'OWN-SENT');
+      seedGuestQuote(ownClient, VIEWED, 'OWN-VIEWED');
+      seedGuestQuote(ownClient, APPROVED, 'OWN-APPROVED');
+      seedGuestQuote(ownClient, REJECTED, 'OWN-REJECTED');
+      seedGuestQuote(otherClient, APPROVED, 'OTHER-APPROVED');
+
+      /* Act: the raw response, where the rendered-page test above reads the DOM */
+      const response = await context.request.get(`/guest/quotes/status/${filter}`);
+      const body = await response.text();
+
+      /* Assert */
+      expect(response.status()).toBe(200);
+      for (const number of shown) expect(body).toContain(number);
+      for (const number of hidden) expect(body).not.toContain(number);
+      await context.close();
+    });
+  }
+
   test('it shows an own quote and marks a sent quote as viewed', async ({ browser }) => {
     /* Arrange */
     const { ownClient, context, page } = await portal(browser);
