@@ -4,6 +4,7 @@ namespace Tests\Feature\Core\Setup;
 
 use Mdl_Setup;
 use mysqli;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -176,6 +177,65 @@ final class SetupModelInstallTest extends TestCase
         $this->invoke($model, 'save_version', ['zzz_test.sql']);
 
         self::assertSame(2, (int) $this->db->where('version_file', 'zzz_test.sql')->get('ip_versions')->row()->version_sql_errors);
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function databaseDebugSettings(): array
+    {
+        return [
+            'db_debug on'  => [true],
+            'db_debug off' => [false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('databaseDebugSettings')]
+    public function it_puts_the_database_debug_setting_back_after_applying_a_file(bool $debug): void
+    {
+        /* Arrange */
+        $model              = new Mdl_Setup();
+        $this->db->db_debug = $debug;
+
+        /* Act */
+        $this->invoke($model, 'execute_contents', ["SELECT * FROM ip_does_not_exist;\nCREATE TABLE ip_after (id INT);", 'bad.sql']);
+
+        /* Assert */
+        self::assertSame($debug, $this->db->db_debug, 'The runner hands the connection back as it got it.');
+        self::assertCount(1, $model->errors, 'The failing statement is collected, not fatal.');
+        self::assertStringContainsString('ip_does_not_exist', $model->errors[0]);
+        $this->db->db_debug = false;
+        self::assertSame(1, (int) $this->db->query("SELECT COUNT(*) c FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ip_after'")->row()->c, 'The statement after the failing one still runs.');
+    }
+
+    #[Test]
+    public function it_collects_a_failing_statement_and_carries_on_when_enable_debug_is_on(): void
+    {
+        /* Arrange */
+        $environment = [
+            'PROBE_DB_HOSTNAME' => (string) env('DB_HOSTNAME'),
+            'PROBE_DB_PORT'     => (string) env('DB_PORT', 3306),
+            'PROBE_DB_USERNAME' => (string) env('DB_USERNAME'),
+            'PROBE_DB_PASSWORD' => (string) env('DB_PASSWORD'),
+            'PROBE_DB_DATABASE' => self::SCRATCH,
+        ];
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 3) . '/Support/setup_runner_debug_probe.php') . ' 2>&1';
+
+        /* Act */
+        $process = proc_open($command, [1 => ['pipe', 'w']], $pipes, null, $environment);
+        self::assertIsResource($process);
+        $output = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        proc_close($process);
+
+        /* Assert */
+        $start  = mb_strrpos($output, '{"ip_debug"');
+        $result = $start === false ? null : json_decode(mb_substr($output, $start), true);
+        self::assertIsArray($result, 'With ENABLE_DEBUG on the runner must finish the file instead of ending in a database error page. Output: ' . mb_substr($output, 0, 600));
+        self::assertTrue($result['ip_debug'], 'The probe really ran with ENABLE_DEBUG on.');
+        self::assertCount(1, $result['errors']);
+        self::assertStringContainsString('ip_does_not_exist', $result['errors'][0]);
+        self::assertTrue($result['second_ran'], 'The statement after the failing one still runs.');
+        self::assertTrue($result['db_debug_after'], 'The runner hands the connection back as it got it.');
     }
 
     protected function ciDatabaseName(): string
