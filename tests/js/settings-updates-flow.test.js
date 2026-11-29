@@ -8,8 +8,8 @@
  * check and the news panel on the settings page. They ask GitHub first and fall back to the two legacy IDS
  * hosts (ids.invoiceplane.com, then ids.invoiceplane.org), and end in a "failed" state when nothing answers.
  *
- * The script is inline PHP/JS, so it is read from the view, its few PHP echoes are replaced by fixed values
- * and it is run against a fake jQuery that records every $.ajax() call and lets the test answer it.
+ * The script is inline PHP/JS, so its one script block is read from the view, its few PHP echoes are replaced by
+ * fixed values and it is run against a fake jQuery that records every $.ajax() call and lets the test answer it.
  */
 
 const test = require("node:test");
@@ -19,16 +19,31 @@ const path = require("node:path");
 
 const VIEW = path.join(__dirname, "../../application/modules/settings/views/partial_settings_updates.php");
 
+const SCRIPT_OPEN = "<script>";
+const SCRIPT_CLOSE = "</script>";
+
+const occurrences = (haystack, needle) => haystack.split(needle).length - 1;
+
+/**
+ * The view holds one inline script block, written as a bare <script>...</script> pair. It is cut out by the
+ * position of those two literal tags, and a view that stops having exactly that shape fails here instead of
+ * being half read.
+ */
 function inlineScript() {
     const php = fs.readFileSync(VIEW, "utf8");
+    const lowered = php.toLowerCase();
+
+    assert.equal(occurrences(lowered, "<script"), 1, "the view must hold exactly one script block");
+    assert.equal(occurrences(lowered, "</script"), 1, "the view must hold exactly one script block");
+    const start = php.indexOf(SCRIPT_OPEN);
+    const end = php.indexOf(SCRIPT_CLOSE);
+    assert.ok(start !== -1 && end > start, "the script block must be a bare <script>...</script> pair");
 
     return php
-        .match(/<script[^>]*>([\s\S]*?)<\/script>/g)
-        .map((block) => block.replace(/<\/?script[^>]*>/g, ""))
-        .join("\n")
+        .slice(start + SCRIPT_OPEN.length, end)
         .replace(/<\?php echo json_encode\(trans\('date'\)\); \?>/g, '"Date"')
         .replace(/<\?php echo trans\('date'\)\s*\?>/g, "Date")
-        .replace(/<\?php echo get_setting\('current_version'\); \?>/g, "1.0.0")
+        .replace(/<\?php echo json_encode\(\(string\) get_setting\('current_version'\)[^;]*; \?>/g, '"1.0.0"')
         .replace(/<\?php echo IP_DEBUG \? 'console\.log\(data\);' : ''; \?>/g, "")
         .replace(/<\?php[\s\S]*?\?>/g, "");
 }
@@ -80,8 +95,21 @@ function run(answer) {
     return { calls, shown, error };
 }
 
-const isGithubNews = (options) => options.url.includes("api.github.com") && options.url.includes("releases?");
-const isGithubLatest = (options) => options.url.includes("api.github.com") && !options.url.includes("releases?");
+const GITHUB_HOST = "api.github.com";
+const GITHUB_RELEASES = "/repos/InvoicePlane/InvoicePlane/releases";
+const IDS_COM = "ids.invoiceplane.com";
+const IDS_ORG = "ids.invoiceplane.org";
+
+// A request is told apart by its parsed host and path, never by a substring of the URL.
+const asks = (options, hostname, pathname) => {
+    const url = new URL(options.url);
+
+    return url.hostname === hostname && url.pathname === pathname;
+};
+const isGithub = (options) => new URL(options.url).hostname === GITHUB_HOST;
+const isGithubNews = (options) => asks(options, GITHUB_HOST, GITHUB_RELEASES);
+const isGithubLatest = (options) => asks(options, GITHUB_HOST, GITHUB_RELEASES + "/latest");
+const isIdsNews = (options, hostname) => asks(options, hostname, "/get_news");
 
 test("every request fails: all six release and IDS requests carry the same bounded timeout", () => {
     const { calls, error } = run((options) => options.error && options.error({}));
@@ -108,24 +136,24 @@ test("GitHub news that is not an array falls back to the first IDS host", () => 
     });
 
     assert.equal(error, null);
-    assert.ok(calls.some((call) => call.url.includes("ids.invoiceplane.com/get_news")));
+    assert.ok(calls.some((call) => isIdsNews(call, IDS_COM)));
 });
 
 test("the first IDS news host answering with something that is not a list moves on to the second host", () => {
     const { calls, error } = run((options) => {
-        if (options.url.includes("api.github.com")) options.error({});
-        else if (options.url.includes("ids.invoiceplane.com/get_news")) options.success({ unexpected: true });
+        if (isGithub(options)) options.error({});
+        else if (isIdsNews(options, IDS_COM)) options.success({ unexpected: true });
     });
 
     assert.equal(error, null);
-    assert.ok(calls.some((call) => call.url.includes("ids.invoiceplane.org/get_news")), "the .org host was not asked");
+    assert.ok(calls.some((call) => isIdsNews(call, IDS_ORG)), "the .org host was not asked");
 });
 
 test("the second IDS news host answering with something that is not a list shows the failed state", () => {
     const { shown, error } = run((options) => {
-        if (options.url.includes("api.github.com")) options.error({});
-        else if (options.url.includes("ids.invoiceplane.com/get_news")) options.error({});
-        else if (options.url.includes("ids.invoiceplane.org/get_news")) options.success({ unexpected: true });
+        if (isGithub(options)) options.error({});
+        else if (isIdsNews(options, IDS_COM)) options.error({});
+        else if (isIdsNews(options, IDS_ORG)) options.success({ unexpected: true });
     });
 
     assert.equal(error, null);
