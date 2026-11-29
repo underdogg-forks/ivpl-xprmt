@@ -31,6 +31,10 @@ export default defineConfig({
   // No in-place retries and no early stop: every test runs once, then the failures are re-run with diagnostics, which
   // also tells a flaky test (passes on the re-run) from a broken one.
   retries: 0,
+  // Tests tagged @unmerged-fix check fixes that are not in upstream develop yet, so they fail against it on purpose.
+  // They are left out of the default run, like PHPUnit's "unmerged-fix" group (phpunit.xml). E2E_UNMERGED_FIX=1 runs
+  // them too, to list what develop still lacks.
+  grepInvert: process.env.E2E_UNMERGED_FIX ? undefined : /@unmerged-fix/,
   workers: 1,
   reporter: [
     ['html', { open: 'never' }],

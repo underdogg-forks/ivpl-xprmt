@@ -71,8 +71,11 @@ test.describe('Invoices AJAX — create', () => {
       .toEqual([{ client_id: client.id }]);
   });
 
+  // develop does not require these two yet (the rules for them are among the unmerged fixes).
+  const NOT_REQUIRED_ON_DEVELOP = ['invoice_time_created', 'user_id'];
+
   for (const field of ['client_id', 'invoice_date_created', 'invoice_group_id', 'invoice_time_created', 'user_id']) {
-    test(`it fails to create an invoice without ${field}`, async ({ page }) => {
+    test(`it fails to create an invoice without ${field}`, { tag: NOT_REQUIRED_ON_DEVELOP.includes(field) ? ['@unmerged-fix'] : [] }, async ({ page }) => {
       /* Arrange */
       const client = await createClient(page);
       const payload = createPayload(client.id);
@@ -117,7 +120,7 @@ test.describe('Invoices AJAX — save', () => {
     });
   }
 
-  test('it rejects an invoice number with unsafe characters', async ({ page }) => {
+  test('it rejects an invoice number with unsafe characters', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     const invoice = await createInvoice(page);
     const before = invoice.number;

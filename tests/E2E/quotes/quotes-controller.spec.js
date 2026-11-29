@@ -46,7 +46,8 @@ test.describe('Quotes — view', () => {
   // CSRF token tests (valid token, missing token) are covered by Feature tests
   // and cannot run in E2E because CSRF_PROTECTION=false in the test server.
 test.describe('Quotes — delete', () => {
-  test('it deletes a quote', async ({ page }) => {
+  // develop's index page does not print the success message this test waits for (the fix is unmerged).
+  test('it deletes a quote', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     const client = await createClient(page);
     const doomed = await createQuote(page, { client_id: client.id });

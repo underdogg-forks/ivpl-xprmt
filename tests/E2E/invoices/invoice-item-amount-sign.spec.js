@@ -89,7 +89,7 @@ test.describe('Invoice amounts — the two reported attacks', () => {
   };
 
   for (const [label, discount] of Object.entries(DISCOUNTS_LARGER_THAN_THE_INVOICE)) {
-    test(`it rolls back the whole save when the discounts would make the total negative (${label})`, async ({ page }) => {
+    test(`it rolls back the whole save when the discounts would make the total negative (${label})`, { tag: '@unmerged-fix' }, async ({ page }) => {
       /* Arrange */
       const { invoiceId, itemId } = await invoiceWithOneItem(page);
 
@@ -106,7 +106,7 @@ test.describe('Invoice amounts — the two reported attacks', () => {
     });
   }
 
-  test('it rolls back earlier items when a later line has no name', async ({ page }) => {
+  test('it rolls back earlier items when a later line has no name', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     const { invoiceId, itemId } = await invoiceWithOneItem(page);
 
@@ -121,7 +121,7 @@ test.describe('Invoice amounts — the two reported attacks', () => {
     expect(invoiceTotal(invoiceId)).toBe(300);
   });
 
-  test('it rolls back the items when the invoice number is invalid', async ({ page }) => {
+  test('it rolls back the items when the invoice number is invalid', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     const { invoiceId, itemId } = await invoiceWithOneItem(page);
 

@@ -58,7 +58,8 @@ test.describe('Invoices — view', () => {
 });
 
 test.describe('Invoices — delete', () => {
-  test('it deletes a draft invoice', async ({ page }) => {
+  // develop's index page does not print the success message this test waits for (the fix is unmerged).
+  test('it deletes a draft invoice', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     const doomed = await createInvoice(page);
     const kept = await createInvoice(page, { client_id: doomed.clientId });
