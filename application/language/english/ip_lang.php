@@ -434,6 +434,7 @@ $lang = [
     'password_reset_rate_limit_ip'                  => 'Too many password reset attempts from your IP address. Please try again in 1 hour.',
     'password_reset_rate_limit_email'               => 'Too many password reset attempts for this email address. Please try again later or contact support.',
     'password_reset_token_expired'                  => 'This password reset link has expired. Please request a new password reset.',
+    'mailer_copy_recipients_not_authorized'         => 'CC and BCC addresses must be valid and belong to your organisation\'s own domain (the mailer_internal_domain setting, or the domain of the sender address).',
     'log_invalid_email_format'                      => 'Invalid email format in password reset',
     'log_empty_email_submitted'                     => 'Empty email submitted in password reset',
     'log_password_reset_ip_rate_limit'              => 'Password reset IP rate limit exceeded',
