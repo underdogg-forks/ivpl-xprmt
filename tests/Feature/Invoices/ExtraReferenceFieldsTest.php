@@ -9,8 +9,8 @@ use Tests\AbstractTestCase;
 /**
  * Upstream #1029 (IP-1022): reference fields for clients, invoices and quotes - a client number, a related quote number, a
  * work order and an agreement - saved from the editors, and a modal on the invoice that copies the values of one of the
- * client's quotes. Migration 054_extra_reference_fields.sql adds the columns (the PR called it 044_1.7.2.sql, a number that
- * prep/v180 has long passed).
+ * client's quotes. Migration 044_1.7.3.sql adds the columns (the PR called it 044_1.7.2.sql, a file for a version that is
+ * already released).
  */
 #[Group('invoices')]
 final class ExtraReferenceFieldsTest extends AbstractTestCase
