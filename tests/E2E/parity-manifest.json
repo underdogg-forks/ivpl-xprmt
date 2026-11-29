@@ -36,7 +36,8 @@
   "exemptMethods": {
     "Invoices/InvoicesControllerTest.php::it_deletes_a_sent_invoice_when_global_invoice_deletion_is_enabled": "ENABLE_INVOICE_DELETION is an environment switch read per request in PHPUnit; the e2e servers are fixed at start and other specs rely on sent invoices being undeletable.",
     "Invoices/CronRecurControllerTest.php::it_claims_the_recurring_invoice_before_it_draws_a_number_from_the_invoice_group": "Asserts the order of two queries inside one request (claim before number draw): it needs a hook inside the request, not a browser.",
-    "Core/Users/UsersDeleteAuthorizationTest.php::it_ends_the_open_session_of_an_admin_who_was_deleted": "Needs one user's browser session to stay alive while another user logs in. In the e2e harness a successful login in a second client ends the first client's session (plain curl cannot reproduce it; cause not isolated), so the 'live before, dead after the delete' contrast cannot be set up."
+    "Core/Users/UsersDeleteAuthorizationTest.php::it_ends_the_open_session_of_an_admin_who_was_deleted": "Needs one user's browser session to stay alive while another user logs in. In the e2e harness a successful login in a second client ends the first client's session (plain curl cannot reproduce it; cause not isolated), so the 'live before, dead after the delete' contrast cannot be set up.",
+    "Core/Security/UnquotedIdInScriptTest.php::it_has_no_view_that_prints_a_record_id_without_an_integer_cast": "Scans the view source files under application/modules for an uncast id echo: it serves no HTTP route, so there is nothing for a browser to request."
   },
   "backlog": {
     "Clients/UserClientsControllerTest.php": [
