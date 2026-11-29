@@ -53,11 +53,16 @@ export async function stubReleaseFeeds(page, answers = {}) {
 /** The feeds (hostname + pathname) asked so far, sorted. */
 export const requestedFeeds = (requested) => requested.map((url) => `${url.hostname}${url.pathname}`).sort();
 
-/** Store the version the application reports as installed. */
+/**
+ * Make the application report this version as installed. Mdl_settings::load_settings() overwrites the
+ * current_version setting on every request with the version taken from the newest ip_versions row
+ * (the part of version_file between the first underscore and ".sql"), so that row is what has to be set.
+ */
 export function setInstalledVersion(version) {
+  dbExec('DELETE FROM ip_versions');
   dbExec(
-    `INSERT INTO ip_settings (setting_key, setting_value) VALUES ('current_version', '${version}')`
-    + ' ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)',
+    'INSERT INTO ip_versions (version_date_applied, version_file, version_sql_errors)'
+    + ` VALUES (UNIX_TIMESTAMP(), '999_${version}.sql', 0)`,
   );
 }
 
