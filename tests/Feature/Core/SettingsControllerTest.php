@@ -3,6 +3,7 @@
 namespace Tests\Feature\Core;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Settings;
@@ -42,6 +43,46 @@ class SettingsControllerTest extends AbstractTestCase
         ];
     }
 
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function invalidAdminSettingValues(): array
+    {
+        return [
+            'decimal_point xss'          => ['decimal_point', '<script>'],
+            'decimal_point multi-char'   => ['decimal_point', '..'],
+            'decimal_point empty'        => ['decimal_point', ''],
+            'thousands_separator xss'    => ['thousands_separator', '<img src=x onerror=alert(1)>'],
+            'thousands_separator event'  => ['thousands_separator', 'onclick=1'],
+            'currency_symbol xss'        => ['currency_symbol', '<script>alert(1)</script>'],
+            'currency_symbol too long'   => ['currency_symbol', 'ABCDE'],
+            'date_format xss'            => ['date_format', "d/m/Y'];alert(1);//"],
+            'date_format unknown'        => ['date_format', 'not-a-real-format'],
+            'number_format unknown'      => ['number_format', 'not_a_real_format'],
+            'system_theme xss'           => ['system_theme', 'x" onerror="alert(1)" x="'],
+            'system_theme unknown'       => ['system_theme', 'not_a_real_theme'],
+            'system_theme traversal'     => ['system_theme', '../../../etc/passwd'],
+            'pdf_watermark not boolean'  => ['pdf_watermark', 'true'],
+            'pdf_watermark xss'          => ['pdf_watermark', '<script>alert(1)</script>'],
+            'default_language traversal' => ['default_language', '../../../etc/passwd'],
+            'default_country xss'        => ['default_country', '<script>alert(1)</script>'],
+            'default_country unknown'    => ['default_country', 'zz'],
+        ];
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function validAdminSettingValues(): array
+    {
+        return [
+            'currency_symbol'       => ['currency_symbol', '€'],
+            'date_format'           => ['date_format', 'd-m-Y'],
+            'number_format'         => ['number_format', 'number_format_european'],
+            'system_theme'          => ['system_theme', 'invoiceplane_blue'],
+            'pdf_watermark on'      => ['pdf_watermark', '1'],
+            'pdf_watermark off'     => ['pdf_watermark', '0'],
+            'default_language'      => ['default_language', 'english'],
+            'default_country empty' => ['default_country', ''],
+        ];
+    }
+
     // -------------------------------------------------------------------------
     // Read
     // -------------------------------------------------------------------------
@@ -58,6 +99,28 @@ class SettingsControllerTest extends AbstractTestCase
         /* Assert */
         $this->assertResponseBodyContains($response, 'visible-cron-key-42');
         $this->assertResponseBodyNotContains($response, 'A PHP Error was encountered');
+    }
+
+    #[Test]
+    public function it_lists_the_real_shipped_themes_in_the_theme_dropdown(): void
+    {
+        /*
+         * Regression for THEME_FOLDER pointing at a missing directory (bootstrap/kernel.php):
+         * Mdl_Settings::get_themes() calls directory_map(THEME_FOLDER, 1), which returns false for
+         * a missing directory, so the <select> silently had zero <option> elements and every
+         * system_theme value -- including the one already stored -- would have failed the
+         * allowlist in Settings::index(). The theme descriptors are tracked sources under
+         * resources/assets/ (invoiceplane/, invoiceplane_blue/, core/); the built files in
+         * public/assets/ are generated and absent on a fresh checkout, so the list must not
+         * depend on them.
+         */
+
+        /* Act */
+        $response = $this->get('/settings');
+
+        /* Assert */
+        $this->assertResponseBodyContains($response, 'settings[system_theme]');
+        $this->assertResponseBodyContains($response, 'value="invoiceplane_blue"');
     }
 
     // -------------------------------------------------------------------------
@@ -295,6 +358,186 @@ class SettingsControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_persists_a_valid_first_day_of_week(): void
+    {
+        /* Arrange */
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['first_day_of_week' => '1'], 'btn_submit' => '1']);
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'first_day_of_week', 'setting_value' => '1']);
+    }
+
+    #[Test]
+    public function it_refuses_a_first_day_of_week_xss_payload_and_saves_none_of_the_batch(): void
+    {
+        /*
+         * Regression for GHSA-x3r7-qm3m-hc48: first_day_of_week was echoed unescaped into a
+         * JavaScript string literal in head.php. A value that breaks out of the literal must
+         * be rejected server-side, not merely relied on to be escaped at render time.
+         */
+
+        /* Arrange */
+        $this->setSetting('cron_key', 'original-cron-key');
+        $payload = "1' + window['ale'+'rt']('XSS') + '";
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['first_day_of_week' => $payload, 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert: rejected before the batch write, so even the harmless sibling field is not persisted */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseMissing('ip_settings', ['setting_key' => 'first_day_of_week', 'setting_value' => $payload]);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
+
+    #[Test]
+    public function it_refuses_an_out_of_range_first_day_of_week(): void
+    {
+        /* Arrange */
+        $this->setSetting('cron_key', 'original-cron-key');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['first_day_of_week' => '7', 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseMissing('ip_settings', ['setting_key' => 'first_day_of_week', 'setting_value' => '7']);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
+
+    #[Test]
+    #[DataProvider('invalidAdminSettingValues')]
+    public function it_refuses_an_invalid_admin_setting_and_saves_none_of_the_batch(string $key, string $value): void
+    {
+        /*
+         * Regression for upstream #1725 (Phases 1-4): every one of these settings is already
+         * HTML-escaped at its output sinks, but the POST handler itself accepted any key/value
+         * pair in the submitted settings array with no server-side allowlist. This is a second,
+         * defense-in-depth layer: a crafted request bypassing the settings form's <select>/
+         * single-character inputs entirely must still be rejected before anything is persisted.
+         */
+
+        /* Arrange */
+        $this->setSetting('cron_key', 'original-cron-key');
+        $this->setSetting('decimal_point', '.');
+        $this->setSetting('thousands_separator', ',');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => [$key => $value, 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert: rejected before the batch write, so even the harmless sibling field is not persisted */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseMissing('ip_settings', ['setting_key' => $key, 'setting_value' => $value]);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
+
+    #[Test]
+    public function it_refuses_a_decimal_point_identical_to_the_thousands_separator(): void
+    {
+        /* Arrange: the two separators must remain distinguishable in a formatted amount */
+        $this->setSetting('cron_key', 'original-cron-key');
+        $this->setSetting('thousands_separator', '.');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['decimal_point' => '.', 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
+
+    #[Test]
+    public function it_persists_a_system_theme_whose_directory_name_is_purely_numeric(): void
+    {
+        /*
+         * array_keys() on an array with a purely-numeric string key ('42') returns the
+         * PHP-cast int (42), not the original string, because PHP always normalizes a
+         * numeric-string array key to int. in_array($value, array_keys($themes), true) then
+         * compares the submitted string '42' against the int 42 with strict ===, which is
+         * never true -- so a real, legitimately-shipped theme named e.g. "42" or "2025" could
+         * never be selected. Reproduced with a real theme directory (mirroring how
+         * Mdl_Settings::get_themes() discovers themes by directory scan), not a mock.
+         */
+
+        /* Arrange */
+        $themeDir = THEME_FOLDER . '42';
+        mkdir($themeDir);
+        file_put_contents($themeDir . '/42.theme', "TITLE='Numeric Theme'\n");
+
+        try {
+            /* Act */
+            $response = $this->post('/settings', ['settings' => ['system_theme' => '42'], 'btn_submit' => '1']);
+
+            /* Assert */
+            $this->assertResponseRedirectsToRoute($response, 'settings');
+            $this->assertDatabaseHas('ip_settings', ['setting_key' => 'system_theme', 'setting_value' => '42']);
+        } finally {
+            @unlink($themeDir . '/42.theme');
+            @rmdir($themeDir);
+        }
+    }
+
+    #[Test]
+    public function it_refuses_an_array_submitted_as_system_theme_without_a_fatal_error(): void
+    {
+        /* Arrange: a crafted request bypassing the <select> entirely, e.g. settings[system_theme][]=x */
+        $this->setSetting('cron_key', 'original-cron-key');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['system_theme' => ['x'], 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert: rejected cleanly (redirect + flash), not a 500 from an uncaught TypeError */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
+
+    #[Test]
+    #[DataProvider('validAdminSettingValues')]
+    public function it_persists_a_valid_admin_setting(string $key, string $value): void
+    {
+        /* Arrange: $key/$value come from the data provider, each one a value the settings
+         * form itself would submit. */
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => [$key => $value], 'btn_submit' => '1']);
+
+        /* Assert: the new validation does not reject values the form itself would submit */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => $key, 'setting_value' => $value]);
+    }
+
+    #[Test]
+    public function it_persists_a_valid_single_character_decimal_point(): void
+    {
+        /* Arrange */
+        $this->setSetting('thousands_separator', ',');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['decimal_point' => '.'], 'btn_submit' => '1']);
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'decimal_point', 'setting_value' => '.']);
+    }
+
+    #[Test]
+    public function it_renders_the_week_start_setting_escaped_for_the_javascript_context(): void
+    {
+        /* Arrange: a value that cannot currently be stored (validation blocks it going forward),
+         * but proves the view-layer encoding independently of the controller guard — defense in
+         * depth, per the fix's own two-layer design. */
+        $this->setSetting('first_day_of_week', "1' + alert(1) + '");
+
+        /* Act */
+        $response = $this->get('/settings');
+
+        /* Assert */
+        $this->assertResponseBodyNotContains($response, "weekStart: '1' + alert(1) + ''");
+    }
+
+    #[Test]
     public function it_blocks_svg_logo_uploads_and_records_the_attempt_in_the_log(): void
     {
         /* Arrange: SVG can carry script, so it is refused before any upload handling. The audit line is also
@@ -358,6 +601,37 @@ class SettingsControllerTest extends AbstractTestCase
         } finally {
             @unlink($file);
         }
+    }
+
+    #[Test]
+    public function it_renders_the_remove_logo_buttons_inside_the_settings_form_instead_of_nesting_forms(): void
+    {
+        /*
+         * GHSA-qx8h-35wf-cgqf made logo removal a POST. The buttons were wrapped in their own <form>, but the
+         * settings tabs render inside <form id="form-settings">: browsers drop a nested form tag, so the button
+         * submitted the settings form and the logo could not be removed from the UI.
+         */
+
+        /* Arrange */
+        $this->setSetting('login_logo', 'login-logo.png');
+        $this->setSetting('invoice_logo', 'invoice-logo.png');
+
+        /* Act */
+        $response = $this->get('/settings');
+
+        /* Assert */
+        $body      = $response->body();
+        $formOpen  = strpos($body, 'id="form-settings"');
+        $formClose = strpos($body, '</form>', (int) $formOpen);
+        self::assertNotFalse($formOpen);
+        foreach (['login', 'invoice'] as $kind) {
+            $needle = 'formaction="http://localhost/settings/remove_logo/' . $kind . '"';
+            $at     = strpos($body, $needle);
+            self::assertNotFalse($at, "No remove-logo button for the {$kind} logo.");
+            self::assertGreaterThan($formOpen, $at);
+            self::assertLessThan($formClose, $at, 'The button must sit inside the settings form, which carries the CSRF field.');
+        }
+        self::assertStringNotContainsString('<form method="post" action="http://localhost/settings/remove_logo', $body, 'A nested form is dropped by browsers.');
     }
 
     private function setSetting(string $key, string $value): void
