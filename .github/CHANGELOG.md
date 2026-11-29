@@ -35,6 +35,8 @@ Thanks to [@hariprakash6969-create](https://github.com/hariprakash6969-create),
 [@krishnan-tech](https://github.com/krishnan-tech) for responsibly disclosing the issues resolved or
 in progress in this release.
 
+Thanks to [@myepuell](https://github.com/myepuell) for the report that a fresh install on MySQL 8 still stopped at `043_1.7.2.sql` (#1896), with the reproduction, the proof that `stricton` does not help and the session `sql_mode` approach used for the fix.
+
 ### Security Vulnerability Summary
 
 | Vulnerability | Severity | Security Advisory (GHSA) | Reported By | Fixed In |
@@ -261,6 +263,8 @@ in progress in this release.
 - **"Remove logo" works again (follow-up to [GHSA-qx8h-35wf-cgqf](https://github.com/InvoicePlane/InvoicePlane/security/advisories/GHSA-qx8h-35wf-cgqf)):** the POST buttons were wrapped in their own form inside the settings form; browsers drop a nested form, so the click saved the settings and the logo stayed. The buttons now post the enclosing form to `remove_logo` with `formaction`. Thanks to [@mattmumford-git](https://github.com/mattmumford-git) for responsible disclosure. ([GHSA-qx8h-35wf-cgqf](https://github.com/InvoicePlane/InvoicePlane/security/advisories/GHSA-qx8h-35wf-cgqf), [#1792](https://github.com/InvoicePlane/InvoicePlane/pull/1792))
 
 ---
+
+- **A fresh install on MySQL 8 no longer stops at `043_1.7.2.sql`:** the setup wizard (and `setup/cli/migrate`) ran `043_1.7.2.sql` under MySQL 8's default `sql_mode`, which rejects the literal `'0000-00-00'` even in a plain comparison (error 1525). With `ENABLE_DEBUG=true` setup stopped there and `044_1.7.3.sql` and every later migration never ran; with `ENABLE_DEBUG=false` the error was listed on the Upgrade Tables page and recorded in `ip_versions`. Neither CodeIgniter's `'stricton' => false` nor the cleanup in `044_1.7.3.sql` helps, because `043` runs first and only `NO_ZERO_DATE` and `NO_ZERO_IN_DATE` cause the failure. The migration runner now drops those two modes from the session `sql_mode` of its own connection while it applies the SQL files, and restores the previous mode afterwards (also when a statement fails). The server's `sql_mode`, the application's normal connections and the released `043_1.7.2.sql` are unchanged. Reported by [@myepuell](https://github.com/myepuell). [#1896](https://github.com/InvoicePlane/InvoicePlane/issues/1896)
 
 ## [1.7.3] - 2026-08-29
 
