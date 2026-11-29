@@ -35,7 +35,7 @@ Thanks to [@hariprakash6969-create](https://github.com/hariprakash6969-create),
 [@krishnan-tech](https://github.com/krishnan-tech) for responsibly disclosing the issues resolved or
 in progress in this release.
 
-Thanks to [@myepuell](https://github.com/myepuell) for the report that a fresh install on MySQL 8 still stopped at `043_1.7.2.sql` (#1896), with the reproduction, the proof that `stricton` does not help and the session `sql_mode` approach used for the fix.
+Thanks to [@myepuell](https://github.com/myepuell) for the report that a fresh install on MySQL 8 still stopped at `043_1.7.2.sql` (#1896), with the reproduction for both `ENABLE_DEBUG` settings and the proof that `stricton` does not help.
 
 ### Security Vulnerability Summary
 
@@ -264,7 +264,7 @@ Thanks to [@myepuell](https://github.com/myepuell) for the report that a fresh i
 
 ---
 
-- **A fresh install on MySQL 8 no longer stops at `043_1.7.2.sql`:** the setup wizard (and `setup/cli/migrate`) ran `043_1.7.2.sql` under MySQL 8's default `sql_mode`, which rejects the literal `'0000-00-00'` even in a plain comparison (error 1525). With `ENABLE_DEBUG=true` setup stopped there and `044_1.7.3.sql` and every later migration never ran; with `ENABLE_DEBUG=false` the error was listed on the Upgrade Tables page and recorded in `ip_versions`. Neither CodeIgniter's `'stricton' => false` nor the cleanup in `044_1.7.3.sql` helps, because `043` runs first and only `NO_ZERO_DATE` and `NO_ZERO_IN_DATE` cause the failure. The migration runner now drops those two modes from the session `sql_mode` of its own connection while it applies the SQL files, and restores the previous mode afterwards (also when a statement fails). The server's `sql_mode`, the application's normal connections and the released `043_1.7.2.sql` are unchanged. Reported by [@myepuell](https://github.com/myepuell). [#1896](https://github.com/InvoicePlane/InvoicePlane/issues/1896)
+- **Setup no longer gets stuck on a failing migration statement when `ENABLE_DEBUG=true`:** the migration runner (`Mdl_Setup`) switched CodeIgniter's `db_debug` to the value of `ENABLE_DEBUG` before every statement. With `ENABLE_DEBUG=true`, the first failing statement ended the request with a database error page before the file was recorded in `ip_versions`, so every retry stopped at the same statement and the later migrations never ran. A fresh install on MySQL 8 hit this at `043_1.7.2.sql`, whose comparison with `'0000-00-00'` MySQL 8's default `sql_mode` rejects (error 1525). The runner now keeps `db_debug` off while it applies the SQL files and restores the previous setting afterwards: a failing statement is collected, listed on the setup page and recorded, as it already was with `ENABLE_DEBUG=false`, and setup carries on. On MySQL 8 the `043_1.7.2.sql` error is therefore still listed once; it is harmless, because `044_1.7.3.sql` runs the same cleanup in a form MySQL 8 accepts. The `sql_mode` and the released `043_1.7.2.sql` are unchanged. Reported by [@myepuell](https://github.com/myepuell). [#1896](https://github.com/InvoicePlane/InvoicePlane/issues/1896)
 
 ## [1.7.3] - 2026-08-29
 
