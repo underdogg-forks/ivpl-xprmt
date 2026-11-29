@@ -5,6 +5,8 @@
  * client to the users who have access to all clients).
  */
 
+import fs from 'fs';
+import path from 'path';
 import { test, expect } from '../test.js';
 import { dbExec, dbInsert } from '../support/db.js';
 import { postForm } from '../support/http.js';
@@ -140,14 +142,26 @@ test.describe('Client form branches', () => {
   });
 
   test('it clears the einvoicing version when einvoicing is switched off', async ({ page }) => {
-    /* Arrange */
+    /* Arrange: the posted version only passes validation while its config file exists, and the repository ships none
+       (application/helpers/XMLconfigs/*.php is ignored), so the test supplies one for its own duration. */
+    const config = path.resolve('application/helpers/XMLconfigs/Facturxv10.php');
+    const suppliedConfig = !fs.existsSync(config);
+    if (suppliedConfig) {
+      fs.writeFileSync(config, "<?php\n\n$xml_setting = ['full-name' => 'Factur-X', 'countrycode' => 'FR', 'embedXML' => true, 'XMLname' => 'factur-x.xml'];\n");
+    }
     const clientId = seedClientRow({ client_name: 'E-Invoicing Client', client_einvoicing_version: 'Facturxv10' });
 
-    /* Act */
-    await postForm(page, `/clients/form/${clientId}`, { client_name: 'E-Invoicing Client', client_start_einvoicing: '0', client_einvoicing_version: 'Facturxv10', is_update: '1', btn_submit: '1' });
+    try {
+      /* Act */
+      await postForm(page, `/clients/form/${clientId}`, { client_name: 'E-Invoicing Client', client_start_einvoicing: '0', client_einvoicing_version: 'Facturxv10', is_update: '1', btn_submit: '1' });
 
-    /* Assert */
-    expect(count('ip_clients', `client_id = ${clientId} AND client_einvoicing_version = ''`)).toBe(1);
+      /* Assert */
+      expect(count('ip_clients', `client_id = ${clientId} AND client_einvoicing_version = ''`)).toBe(1);
+    } finally {
+      if (suppliedConfig) {
+        fs.unlinkSync(config);
+      }
+    }
   });
 
   test('it gives users with all clients access to a newly created client', async ({ page }) => {

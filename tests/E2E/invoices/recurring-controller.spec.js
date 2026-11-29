@@ -94,7 +94,8 @@ test.describe('Recurring — stop', () => {
 });
 
 test.describe('Recurring — delete', () => {
-  test('it deletes a recurring schedule', async ({ page }) => {
+  // develop's index page does not print the success message this test waits for (the fix is unmerged).
+  test('it deletes a recurring schedule', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     const invoice = await createInvoice(page);
     const doomed = seedRecurring(invoice.id);

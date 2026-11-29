@@ -120,15 +120,18 @@ test.describe('User clients — a secondary admin is refused', () => {
 test.describe('User clients — the primary admin may', () => {
   test('it still collects clients in the session while a new user has no id yet', async ({ page }) => {
     /* Arrange: the new-user form has no user_id, so the integer guard must not apply to it */
-    const clientId = seedClientRow({ client_name: 'Collected Client' });
+    const clientId = seedClientRow({ client_name: 'Staged Client' });
+    seedClientRow({ client_name: 'Offered Client' });
 
     /* Act */
     const response = await page.request.post('/users/ajax/save_user_client', { headers: XHR, form: { user_id: '', client_id: String(clientId) }, maxRedirects: 0 });
-    const table = await page.request.get('/users/ajax/load_user_client_table/0', { headers: XHR });
+    const modal = await (await page.request.get('/users/ajax/modal_add_user_client', { headers: XHR })).text();
 
-    /* Assert: an empty user id is the new-user flow, not an invalid id */
+    /* Assert: an empty user id is the new-user flow, not an invalid id. A browser cannot read the session, so the
+       staged client is observed through the add-client modal, which offers every client that is not staged yet. */
     expect(response.status()).not.toBe(403);
-    expect(await table.text()).toContain('Collected Client');
+    expect(modal).toContain('Offered Client');
+    expect(modal).not.toContain('Staged Client');
   });
 
   test('it allows the primary admin to create a client mapping for another user', async ({ page }) => {
