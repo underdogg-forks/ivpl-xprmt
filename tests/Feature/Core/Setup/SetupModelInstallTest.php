@@ -276,11 +276,19 @@ final class SetupModelInstallTest extends TestCase
         $this->setSessionSqlMode(self::WIZARD_SQL_MODE);
         $model->errors = [];
 
+        // upgrade_tables() has applied the whole file already, so only its birthdate cleanup is replayed:
+        // the schema changes in the same file cannot run twice.
+        $cleanup = array_values(array_filter(
+            split_sql_statements((string) file_get_contents(APPPATH . 'modules/setup/sql/043_1.7.2.sql')),
+            static fn (string $statement): bool => str_contains($statement, "`client_birthdate` = '0000-00-00'")
+        ));
+        self::assertCount(1, $cleanup, 'The released 043_1.7.2.sql still holds the zero-date comparison.');
+
         /* Act */
-        $this->invoke($model, 'execute_contents', [file_get_contents(APPPATH . 'modules/setup/sql/043_1.7.2.sql'), '043_1.7.2.sql']);
+        $this->invoke($model, 'execute_contents', [$cleanup[0] . ';', '043_1.7.2.sql']);
 
         /* Assert */
-        self::assertSame([], $model->errors, 'The released 043_1.7.2.sql runs without an SQL error.');
+        self::assertSame([], $model->errors, 'The cleanup statement of the released 043_1.7.2.sql runs without an SQL error.');
         $row = $this->db->query("SELECT client_birthdate FROM ip_clients WHERE client_name = 'Zero'")->row();
         self::assertNotNull($row);
         self::assertNull($row->client_birthdate, 'The old zero date is NULL afterwards.');
