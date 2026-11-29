@@ -403,7 +403,7 @@ test.describe('Quotes AJAX — quote to invoice', () => {
     expect(count('ip_quotes', `quote_id = ${quoteId} AND invoice_id = 0`)).toBe(1);
   });
 
-  test('it reports an unknown quote in the conversion modal', async ({ page }) => {
+  test('it reports an unknown quote in the conversion modal', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Act */
     const json = await postAjax(page, '/quotes/ajax/modal_quote_to_invoice/999999');
 

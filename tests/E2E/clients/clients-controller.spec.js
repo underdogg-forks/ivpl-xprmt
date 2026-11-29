@@ -118,7 +118,7 @@ test.describe('Clients — update', () => {
 });
 
 test.describe('Clients — delete', () => {
-  test('it deletes a client', async ({ page }) => {
+  test('it deletes a client', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     const doomed = await createClient(page, { client_name: uniq('Deletable') });
     const kept = await createClient(page, { client_name: uniq('Kept') });
