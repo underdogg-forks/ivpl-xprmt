@@ -31,7 +31,7 @@ Thanks to [@hariprakash6969-create](https://github.com/hariprakash6969-create),
 [@Char0n1507](https://github.com/Char0n1507), [@yeshwanthmoota](https://github.com/yeshwanthmoota), [@baozongwi](https://github.com/baozongwi),
 [@polybjorn](https://github.com/polybjorn), [@PLpaPLpa](https://github.com/PLpaPLpa), [@0raN9ewww](https://github.com/0raN9ewww),
 [@mattmumford-git](https://github.com/mattmumford-git), [@ali-iltizar](https://github.com/ali-iltizar),
-[@imgolamrabbani](https://github.com/imgolamrabbani), and
+[@imgolamrabbani](https://github.com/imgolamrabbani), [@rise11-2](https://github.com/rise11-2), and
 [@krishnan-tech](https://github.com/krishnan-tech) for responsibly disclosing the issues resolved or
 in progress in this release.
 
@@ -83,8 +83,11 @@ in progress in this release.
 | Pager printed an unescaped base URL into `href` attributes | — | — | — | [#1774](https://github.com/InvoicePlane/InvoicePlane/pull/1774) |
 | `log_message('warning')` entries were silently dropped by the CodeIgniter logger, including security events | — | — | — | [#1782](https://github.com/InvoicePlane/InvoicePlane/pull/1782) |
 | Stored XSS via unescaped `system_theme` setting, reaching the unauthenticated login page (CWE-79 / CWE-116 / CWE-20 / CWE-693) | High | [GHSA-hmqm-59ff-gmcw](https://github.com/InvoicePlane/InvoicePlane/security/advisories/GHSA-hmqm-59ff-gmcw) | [@cray4367](https://github.com/cray4367) | [#1805](https://github.com/InvoicePlane/InvoicePlane/pull/1805) |
+| Stored XSS via an unescaped client country and user name on the public payment page, the client portal and the client pages (CWE-79) | — | — | [@rise11-2](https://github.com/rise11-2) | [#1898](https://github.com/InvoicePlane/InvoicePlane/pull/1898) |
 
 ### Security fixes
+
+- **Stored XSS via an unescaped client country and user name (CWE-79):** the shared client address block (`partial_client_address.php`) escaped every line except the country, and `get_country_name()` returns the stored value as it is when it is not a country code. The country is free text in the database, so a crafted value was sent to the browser as markup on the public payment page, the guest invoice and quote pages, and the client, invoice, quote and project pages in the back office. The e-invoicing user list on the client page did the same with the user name. The `xss_clean()` input filter does not stop this: it lets `<xmp>` and `<noscript>` through and accepts `>` inside a quoted attribute. **Fix:** both values are escaped on output, and the client form only accepts a country code from the country list it offers (or none). An administrator account is needed to store the value. Thanks to [@rise11-2](https://github.com/rise11-2) for responsible disclosure. ([#1898](https://github.com/InvoicePlane/InvoicePlane/pull/1898))
 
 - **Unauthenticated access to the internal `Layout` controller discloses server paths via PHP error backtraces (CWE-200 / CWE-862):** `Layout` extends `MX_Controller` rather than `Admin_Controller`/`Guest_Controller`, so it inherited no authentication gate, and its public methods (`render`, `load_view`, `buffer`, `set`) — meant to be called only internally as `$this->layout->render()` by already-authenticated controllers — were directly HTTP-routable to anonymous clients. Reached unauthenticated, the internal view loader ran with helpers/libraries never autoloaded in that context, raising PHP errors that (with `display_errors` on) disclosed the server's absolute install path and internal file layout to an anonymous attacker, e.g. `GET /layout/load_view/dashboard`. Path-traversal/LFI toward other files was tested and ruled out (Apache's `AllowEncodedSlashes Off` blocks it), so the demonstrated impact is scoped to information disclosure. **Fix:** this branch already guards against it with a `_remap()` on `Layout` that `show_404()`s any direct HTTP route to the controller; this release adds a regression test locking that guard in. Thanks to [@krishnan-tech](https://github.com/krishnan-tech) for responsible disclosure. [#1809](https://github.com/InvoicePlane/InvoicePlane/pull/1809)
 
