@@ -171,6 +171,27 @@ final class MyLogTest extends TestCase
     }
 
     #[Test]
+    public function it_writes_nothing_that_is_logged_while_the_log_file_is_being_repaired(): void
+    {
+        /* Arrange: a PHP notice raised during the repair reaches the logger while it holds the file lock */
+        $log = new MY_Log();
+        $log->write_log('error', 'before');
+        $before    = $this->logContents();
+        $repairing = new \ReflectionProperty(MY_Log::class, 'repairing');
+        $repairing->setValue($log, true);
+
+        /* Act */
+        $written = $log->write_log('error', 'raised during the repair');
+
+        /* Assert: the nested entry is refused instead of waiting on the lock, and logging works again afterwards */
+        self::assertFalse($written);
+        self::assertSame($before, $this->logContents());
+        $repairing->setValue($log, false);
+        self::assertTrue($log->write_log('error', 'after'));
+        self::assertStringContainsString('after', $this->logContents());
+    }
+
+    #[Test]
     public function it_leaves_the_file_alone_for_an_entry_below_the_threshold(): void
     {
         /* Arrange: threshold 1 writes errors and warnings only */
