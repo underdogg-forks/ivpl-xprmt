@@ -95,6 +95,24 @@ final class MyLogTest extends TestCase
     }
 
     #[Test]
+    public function it_keeps_a_large_log_byte_for_byte_behind_the_direct_access_line(): void
+    {
+        /* Arrange: about 2 MB of earlier lines, far more than one copy chunk */
+        $earlier = str_repeat("ERROR - 2026-01-01 00:00:00 --> earlier line with some text in it\n", 32000);
+        file_put_contents($this->logFile(), $earlier);
+        $log = new MY_Log();
+
+        /* Act */
+        $log->write_log('error', 'latest line');
+
+        /* Assert: nothing lost or reordered, and no working copy left in the log folder */
+        $contents = $this->logContents();
+        self::assertStringStartsWith(self::GUARD . $earlier, $contents);
+        self::assertStringContainsString('latest line', mb_substr($contents, mb_strlen(self::GUARD . $earlier)));
+        self::assertSame([$this->logFile()], glob($this->dir . DIRECTORY_SEPARATOR . '*'));
+    }
+
+    #[Test]
     public function it_does_not_repeat_the_direct_access_line(): void
     {
         /* Arrange */
