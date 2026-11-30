@@ -171,6 +171,48 @@ final class MyLogTest extends TestCase
     }
 
     #[Test]
+    public function it_writes_nothing_to_a_log_file_it_could_not_give_the_direct_access_line(): void
+    {
+        /* Arrange: a log file without the line, and a repair that fails (full disk, read-only folder) */
+        $existing = "ERROR - 2026-01-01 00:00:00 --> older line\n";
+        file_put_contents($this->logFile(), $existing);
+        $log = new class () extends MY_Log {
+            protected function prepend_direct_access_guard($handle): bool
+            {
+                return false;
+            }
+        };
+
+        /* Act */
+        $written = $log->write_log('error', 'User-Agent: anything');
+
+        /* Assert: the entry is refused and the unguarded file does not grow */
+        self::assertFalse($written);
+        self::assertSame($existing, $this->logContents());
+    }
+
+    #[Test]
+    public function it_still_writes_to_a_log_file_that_has_the_direct_access_line_when_a_repair_would_fail(): void
+    {
+        /* Arrange: positive control for the test above, the file is in order so no repair is attempted */
+        $log = new class () extends MY_Log {
+            protected function prepend_direct_access_guard($handle): bool
+            {
+                return false;
+            }
+        };
+        $log->write_log('error', 'first entry');
+
+        /* Act */
+        $written = $log->write_log('error', 'second entry');
+
+        /* Assert */
+        self::assertTrue($written);
+        self::assertStringStartsWith(self::GUARD, $this->logContents());
+        self::assertStringContainsString('second entry', $this->logContents());
+    }
+
+    #[Test]
     public function it_writes_nothing_that_is_logged_while_the_log_file_is_being_repaired(): void
     {
         /* Arrange: a PHP notice raised during the repair reaches the logger while it holds the file lock */
