@@ -4,15 +4,16 @@
  * A throw-away SMTP server that records the envelope of every message it accepts, for tests that need to
  * observe who a mail was actually addressed to instead of reading the controller source.
  *
- * Arguments: <log file>.
- * Listens on one ephemeral 127.0.0.1 port and prints "PORT:<port>" as its first line.
+ * Arguments: <log file> [<listen address>].
+ * Listens on one ephemeral port of the listen address (127.0.0.1 unless given) and prints "PORT:<port>" as its
+ * first line.
  *
  * Each "MAIL FROM:" and "RCPT TO:" command is appended to the log file as "FROM <address>" / "TO <address>".
  * The process runs for at most 30 seconds; the test normally terminates it first.
  */
-[$script, $logFile] = $argv + [null, null];
+[$script, $logFile, $listenAddress] = $argv + [null, null, '127.0.0.1'];
 
-$server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+$server = stream_socket_server('tcp://' . $listenAddress . ':0', $errno, $errstr);
 
 if ($server === false) {
     fwrite(STDERR, "cannot listen: {$errstr}\n");

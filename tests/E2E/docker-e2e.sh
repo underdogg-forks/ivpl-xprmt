@@ -8,7 +8,9 @@
 #
 # The app runs in the container (so ipconfig.php's DB_HOSTNAME=mariadb resolves);
 # Playwright and the per-test DB reset run on the host and reach the same MariaDB
-# on the published 127.0.0.1:3306.
+# on the published 127.0.0.1:3306. The SMTP recorder of the mail tests also runs
+# on the host, so it listens on every interface and the app reaches it through
+# the gateway of the container's network.
 set -eu
 
 CONTAINER="${IVPLDOCK_WORKSPACE:-ivpldock-workspace-1}"
@@ -46,5 +48,9 @@ fi
 export E2E_BASE_URL="$BASE"
 export DB_HOSTNAME="${DB_HOSTNAME:-127.0.0.1}"
 
-echo "E2E_BASE_URL=${E2E_BASE_URL}  DB_HOSTNAME=${DB_HOSTNAME}"
+GATEWAY="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{"\n"}}{{end}}' "$CONTAINER" | head -n1)"
+export E2E_SMTP_LISTEN="${E2E_SMTP_LISTEN:-0.0.0.0}"
+export E2E_SMTP_HOST="${E2E_SMTP_HOST:-$GATEWAY}"
+
+echo "E2E_BASE_URL=${E2E_BASE_URL}  DB_HOSTNAME=${DB_HOSTNAME}  E2E_SMTP_HOST=${E2E_SMTP_HOST}"
 exec npx playwright test "$@"
