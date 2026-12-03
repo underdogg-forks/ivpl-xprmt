@@ -130,6 +130,32 @@ final class IntegrationRetryPolicyTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('httpErrorsWhoseMessageLooksTransient')]
+    public function it_does_not_retry_an_http_error_because_its_message_looks_transient(int $httpCode, string $message): void
+    {
+        /* Arrange */
+        $calls  = 0;
+        $policy = new IntegrationRetryPolicy(3, $this->recordSleep());
+
+        /* Act */
+        try {
+            $policy->execute(function () use (&$calls, $httpCode, $message) {
+                $calls++;
+
+                return ['success' => false, 'http_code' => $httpCode, 'message' => $message];
+            });
+            self::fail('A non-retryable failure must be thrown.');
+        } catch (RuntimeException $e) {
+            /* Assert: the status decides, so an authentication failure is not hammered three times */
+            self::assertSame($message, $e->getMessage());
+        }
+
+        self::assertSame(1, $calls);
+        self::assertSame(1, $policy->lastAttempts());
+        self::assertSame([], $this->sleeps);
+    }
+
+    #[Test]
     public function it_throws_the_last_error_after_the_attempts_are_used_up_and_does_not_sleep_after_the_last_one(): void
     {
         /* Arrange */
@@ -270,6 +296,16 @@ final class IntegrationRetryPolicyTest extends TestCase
 
         /* Assert */
         self::assertSame(1, $policy->lastAttempts());
+    }
+
+    public static function httpErrorsWhoseMessageLooksTransient(): array
+    {
+        return [
+            'unauthorized, connection'  => [401, 'connection refused'],
+            'not found, timeout'        => [404, 'request timeout'],
+            'bad request, temporary'    => [400, 'temporary failure in the request'],
+            'forbidden, rate limit'     => [403, 'rate limit policy rejects this key'],
+        ];
     }
 
     public static function attemptCountsOutsideTheAllowedRange(): array
