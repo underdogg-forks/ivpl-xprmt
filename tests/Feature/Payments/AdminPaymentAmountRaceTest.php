@@ -283,18 +283,20 @@ class AdminPaymentAmountRaceTest extends AbstractTestCase
         $invoiceId = $this->seedPayableInvoice(100.00);
         $ownId     = $this->seedPayment($invoiceId, ['payment_amount' => '400.00']);
 
-        /* Act: re-saving that payment at 450.00 fits within 100.00 + its own 400.00 */
-        $response = $this->ajax('POST', '/payments/ajax/add', [
-            'invoice_id'     => (string) $invoiceId,
-            'payment_id'     => (string) $ownId,
-            'payment_date'   => date('Y-m-d'),
-            'payment_amount' => '450.00',
+        /* Act: edit that payment through the edit form, which posts its id, to 450.00; that fits within 100.00 + its own 400.00 */
+        $response = $this->post('/payments/form/' . $ownId, [
+            'invoice_id'        => (string) $invoiceId,
+            'payment_id'        => (string) $ownId,
+            'payment_method_id' => '1',
+            'payment_date'      => date('Y-m-d'),
+            'payment_amount'    => '450.00',
+            'btn_submit'        => '1',
         ]);
 
-        /* Assert */
-        $json = json_decode($response->body(), true);
-        $this->assertSame(1, $json['success'] ?? null, 'Body: ' . $response->body());
-        $this->assertDatabaseHas('ip_payments', ['invoice_id' => $invoiceId, 'payment_amount' => '450.00']);
+        /* Assert: the payment itself was edited, and the invoice still holds one payment */
+        $this->assertTrue($response->isRedirect(), 'Body: ' . $response->body());
+        $this->assertDatabaseHas('ip_payments', ['payment_id' => $ownId, 'payment_amount' => '450.00']);
+        $this->assertDatabaseCount('ip_payments', 1, ['invoice_id' => $invoiceId]);
     }
 
     #[Test]
