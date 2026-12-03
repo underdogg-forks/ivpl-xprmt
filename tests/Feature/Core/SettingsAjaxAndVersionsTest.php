@@ -67,6 +67,7 @@ class SettingsAjaxAndVersionsTest extends AbstractTestCase
     public function it_denies_versions_access_to_a_guest(): void
     {
         /* Arrange */
+        $this->databaseInsert('ip_versions', ['version_date_applied' => 1700000000, 'version_file' => '998_probe_versions_listing.sql', 'version_sql_errors' => 0]);
         $this->actingAsGuest();
 
         /* Act */
@@ -74,5 +75,7 @@ class SettingsAjaxAndVersionsTest extends AbstractTestCase
 
         /* Assert */
         self::assertTrue($response->isRedirect());
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
+        $this->assertResponseBodyNotContains($response, '998_probe_versions_listing.sql');
     }
 }

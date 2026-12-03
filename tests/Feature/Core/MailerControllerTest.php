@@ -119,6 +119,7 @@ class MailerControllerTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET /mailer/invoice/1 must redirect. Got status [%d].', $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     #[Test]

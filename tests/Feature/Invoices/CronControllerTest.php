@@ -71,6 +71,7 @@ class CronControllerTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET [/invoices] must redirect. Got [%d].', $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     #[Test]
