@@ -116,6 +116,8 @@ class GuestGetControllerTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 400);
+        $this->assertResponseBodyContains($response, 'upload_error_invalid_filename');
+        $this->assertResponseBodyNotContains($response, 'File not found');
     }
 
     #[Test]
@@ -128,6 +130,7 @@ class GuestGetControllerTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyContains($response, 'Error: File not found on server.');
     }
 
     #[Test]
@@ -135,12 +138,15 @@ class GuestGetControllerTest extends AbstractTestCase
     {
         /* Arrange: well-formed 32-char key, but no invoice/quote owns it */
         $fakeKey = bin2hex(random_bytes(16));
+        file_put_contents($this->uploadDir . '/' . $fakeKey . '_guesttest_orphan.pdf', 'orphan-secret-bytes');
 
         /* Act */
-        $response = $this->get('/guest/get/get_file/' . $fakeKey . '_file.pdf');
+        $response = $this->get('/guest/get/get_file/' . $fakeKey . '_guesttest_orphan.pdf');
 
-        /* Assert */
+        /* Assert: refused even though the file exists on disk, and its bytes are not served */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyContains($response, 'Error: File not found on server.');
+        $this->assertResponseBodyNotContains($response, 'orphan-secret-bytes');
     }
 
     #[Test]
@@ -148,12 +154,15 @@ class GuestGetControllerTest extends AbstractTestCase
     {
         /* Arrange */
         $urlKey = $this->seedVisibleInvoiceUrlKey(1);
+        file_put_contents($this->uploadDir . '/' . $urlKey . '_guesttest_draft.pdf', 'draft-secret-bytes');
 
         /* Act */
-        $response = $this->get('/guest/get/get_file/' . $urlKey . '_file.pdf');
+        $response = $this->get('/guest/get/get_file/' . $urlKey . '_guesttest_draft.pdf');
 
-        /* Assert */
+        /* Assert: refused even though the file exists on disk, and its bytes are not served */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyContains($response, 'Error: File not found on server.');
+        $this->assertResponseBodyNotContains($response, 'draft-secret-bytes');
     }
 
     #[Test]
@@ -167,6 +176,7 @@ class GuestGetControllerTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyContains($response, 'Error: File not found on server.');
     }
 
     #[Test]

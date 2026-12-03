@@ -23,25 +23,35 @@ class GuestViewControllerTest extends AbstractTestCase
     #[Test]
     public function it_returns_404_for_an_empty_invoice_key(): void
     {
-        /* Arrange */
+        /* Arrange: a visible invoice exists that the empty key must not resolve to */
+        $clientId = $this->seedClient();
+        $decoyKey = 'decoy-inv-' . bin2hex(random_bytes(4));
+        $this->seedInvoice($clientId, ['invoice_url_key' => $decoyKey, 'invoice_status_id' => 2, 'invoice_number' => 'DECOY-INV-A']);
 
         /* Act */
         $response = $this->get('/guest/view/invoice/');
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyNotContains($response, 'DECOY-INV-A');
+        $this->assertDatabaseHas('ip_invoices', ['invoice_url_key' => $decoyKey, 'invoice_status_id' => 2]);
     }
 
     #[Test]
     public function it_returns_404_for_an_unknown_invoice_key(): void
     {
-        /* Arrange */
+        /* Arrange: a visible invoice exists that the unknown key must not resolve to */
+        $clientId = $this->seedClient();
+        $decoyKey = 'decoy-inv-' . bin2hex(random_bytes(4));
+        $this->seedInvoice($clientId, ['invoice_url_key' => $decoyKey, 'invoice_status_id' => 2, 'invoice_number' => 'DECOY-INV-B']);
 
         /* Act */
         $response = $this->get('/guest/view/invoice/does-not-exist');
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyNotContains($response, 'DECOY-INV-B');
+        $this->assertDatabaseHas('ip_invoices', ['invoice_url_key' => $decoyKey, 'invoice_status_id' => 2]);
     }
 
     #[Test]
@@ -80,25 +90,35 @@ class GuestViewControllerTest extends AbstractTestCase
     #[Test]
     public function it_returns_404_for_an_empty_quote_key(): void
     {
-        /* Arrange */
+        /* Arrange: a visible quote exists that the empty key must not resolve to */
+        $clientId = $this->seedClient();
+        $decoyKey = 'decoy-quo-' . bin2hex(random_bytes(4));
+        $this->seedQuote($clientId, ['quote_url_key' => $decoyKey, 'quote_status_id' => 2, 'quote_number' => 'DECOY-QUO-A']);
 
         /* Act */
         $response = $this->get('/guest/view/quote/');
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyNotContains($response, 'DECOY-QUO-A');
+        $this->assertDatabaseHas('ip_quotes', ['quote_url_key' => $decoyKey, 'quote_status_id' => 2]);
     }
 
     #[Test]
     public function it_returns_404_for_an_unknown_quote_key(): void
     {
-        /* Arrange */
+        /* Arrange: a visible quote exists that the unknown key must not resolve to */
+        $clientId = $this->seedClient();
+        $decoyKey = 'decoy-quo-' . bin2hex(random_bytes(4));
+        $this->seedQuote($clientId, ['quote_url_key' => $decoyKey, 'quote_status_id' => 2, 'quote_number' => 'DECOY-QUO-B']);
 
         /* Act */
         $response = $this->get('/guest/view/quote/does-not-exist');
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyNotContains($response, 'DECOY-QUO-B');
+        $this->assertDatabaseHas('ip_quotes', ['quote_url_key' => $decoyKey, 'quote_status_id' => 2]);
     }
 
     #[Test]
@@ -107,13 +127,15 @@ class GuestViewControllerTest extends AbstractTestCase
         /* Arrange: draft (status 1) is never guest_visible() */
         $clientId = $this->seedClient();
         $urlKey   = 'draft-quo-' . bin2hex(random_bytes(4));
-        $this->seedQuote($clientId, ['quote_url_key' => $urlKey, 'quote_status_id' => 1]);
+        $this->seedQuote($clientId, ['quote_url_key' => $urlKey, 'quote_status_id' => 1, 'quote_number' => 'DRAFT-QUO-LEAK-001']);
 
         /* Act */
         $response = $this->get('/guest/view/quote/' . $urlKey);
 
-        /* Assert */
+        /* Assert: 404, the draft's number never reaches the guest, and the draft is left untouched */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyNotContains($response, 'DRAFT-QUO-LEAK-001');
+        $this->assertDatabaseHas('ip_quotes', ['quote_url_key' => $urlKey, 'quote_status_id' => 1]);
     }
 
     #[Test]
@@ -264,25 +286,33 @@ class GuestViewControllerTest extends AbstractTestCase
         /* Arrange */
         $clientId = $this->seedClient();
         $urlKey   = 'no-sumex-' . bin2hex(random_bytes(4));
-        $this->seedInvoice($clientId, ['invoice_url_key' => $urlKey, 'invoice_status_id' => 2]);
+        $this->seedInvoice($clientId, ['invoice_url_key' => $urlKey, 'invoice_status_id' => 2, 'invoice_number' => 'NO-SUMEX-LEAK-001']);
 
         /* Act */
         $response = $this->get('/guest/view/generate_sumex_pdf/' . $urlKey);
 
-        /* Assert */
+        /* Assert: 404 with no document and no invoice data in the body */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyNotContains($response, 'NO-SUMEX-LEAK-001');
+        self::assertStringNotContainsString('pdf', (string) $response->header('Content-Type'));
     }
 
     #[Test]
     public function it_returns_404_for_quote_pdf_on_an_unknown_key(): void
     {
-        /* Arrange */
+        /* Arrange: a visible quote exists that the unknown key must not resolve to */
+        $clientId = $this->seedClient();
+        $decoyKey = 'decoy-quo-' . bin2hex(random_bytes(4));
+        $this->seedQuote($clientId, ['quote_url_key' => $decoyKey, 'quote_status_id' => 2, 'quote_number' => 'DECOY-QUO-C']);
 
         /* Act */
         $response = $this->get('/guest/view/generate_quote_pdf/does-not-exist');
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyNotContains($response, 'DECOY-QUO-C');
+        self::assertStringNotContainsString('pdf', (string) $response->header('Content-Type'));
+        $this->assertDatabaseHas('ip_quotes', ['quote_url_key' => $decoyKey, 'quote_status_id' => 2]);
     }
 
     // -------------------------------------------------------------------------
