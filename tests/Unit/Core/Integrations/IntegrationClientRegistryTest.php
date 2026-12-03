@@ -78,6 +78,8 @@ class IntegrationClientRegistryTest extends TestCase
     #[Test]
     public function it_only_registers_integration_client_implementations(): void
     {
+        self::assertNotEmpty($this->registry->all(), 'An empty registry would make the loop below vacuous.');
+
         foreach ($this->registry->all() as $clientClass) {
             self::assertTrue(
                 is_subclass_of($clientClass, IntegrationClientInterface::class),
@@ -95,6 +97,7 @@ class IntegrationClientRegistryTest extends TestCase
         /* Assert */
         self::assertInstanceOf(QontoClient::class, $client);
         self::assertInstanceOf(IntegrationClientInterface::class, $client);
+        self::assertSame('qonto', $client::clientCode());
     }
 
     #[Test]
