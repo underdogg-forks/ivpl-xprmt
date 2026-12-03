@@ -381,11 +381,18 @@ final class SupplierInvoicesControllerTest extends AbstractTestCase
     #[Test]
     public function it_returns_404_when_editing_an_unknown_invoice(): void
     {
-        /* Act */
-        $response = $this->get('/supplier_invoices/form/999999');
+        $invoiceId = $this->seedSupplierInvoice($this->seedSupplier('Edit 404 Supplier'), 'E404-001', '10.00');
 
-        /* Assert */
+        /* Act */
+        $response   = $this->get('/supplier_invoices/form/999999');
+        $nonInteger = $this->get('/supplier_invoices/form/abc');
+
+        /* Assert: 404 for the unknown and the non-integer id, and the read left the stored invoice alone */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseStatusCode($nonInteger, 404);
+        $this->assertResponseBodyNotContains($response, 'E404-001');
+        $this->assertDatabaseCount('ip_supplier_invoices', 1);
+        $this->assertDatabaseHas('ip_supplier_invoices', ['supplier_invoice_id' => $invoiceId, 'supplier_invoice_number' => 'E404-001']);
     }
 
     #[Test]
@@ -466,11 +473,17 @@ final class SupplierInvoicesControllerTest extends AbstractTestCase
     #[Test]
     public function it_returns_404_for_an_unknown_supplier(): void
     {
+        $this->seedSupplier('Known Supplier');
+
         /* Act */
-        $response = $this->get('/supplier_invoices/supplier_form/999999');
+        $response   = $this->get('/supplier_invoices/supplier_form/999999');
+        $nonInteger = $this->get('/supplier_invoices/supplier_form/abc');
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseStatusCode($nonInteger, 404);
+        $this->assertResponseBodyNotContains($response, 'Known Supplier');
+        $this->assertDatabaseCount('ip_suppliers', 1);
     }
 
     // -------------------------------------------------------------------------
@@ -536,6 +549,9 @@ final class SupplierInvoicesControllerTest extends AbstractTestCase
         $this->assertResponseStatusCode($unknownAttachment, 404);
         $this->assertResponseStatusCode($noDocument, 404);
         $this->assertResponseStatusCode($unknownInvoice, 404);
+        $this->assertResponseBodyNotContains($noDocument, 'DL-003');
+        $this->assertDatabaseCount('ip_supplier_invoices', 1);
+        $this->assertDatabaseHas('ip_supplier_invoices', ['supplier_invoice_id' => $invoiceId, 'supplier_invoice_number' => 'DL-003']);
     }
 
     /**
