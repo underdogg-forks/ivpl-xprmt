@@ -73,5 +73,7 @@ final class LayoutControllerUnauthenticatedAccessTest extends AbstractTestCase
 
         /* Assert */
         self::assertSame(404, $response->statusCode());
+        $this->assertNoApplicationError($response);
+        self::assertStringNotContainsStringIgnoringCase('Backtrace', $response->body());
     }
 }
