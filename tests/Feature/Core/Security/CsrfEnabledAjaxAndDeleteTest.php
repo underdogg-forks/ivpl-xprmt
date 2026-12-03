@@ -61,6 +61,7 @@ final class CsrfEnabledAjaxAndDeleteTest extends AbstractTestCase
 
         /* Assert */
         self::assertSame(403, $response->statusCode(), "POST {$uri} without a CSRF token must be rejected.");
+        $this->assertResponseBodyContains($response, 'The action you have requested is not allowed.');
     }
 
     #[Test]
@@ -90,7 +91,9 @@ final class CsrfEnabledAjaxAndDeleteTest extends AbstractTestCase
 
         /* Assert */
         self::assertSame(403, $response->statusCode());
+        $this->assertResponseBodyContains($response, 'The action you have requested is not allowed.');
         self::assertNotNull($this->databaseFetchOne('ip_invoices', ['invoice_id' => $invoiceId]));
+        $this->assertDatabaseHas('ip_invoices', ['invoice_id' => $invoiceId, 'client_id' => $clientId]);
     }
 
     #[Test]
