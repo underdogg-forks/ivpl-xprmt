@@ -45,6 +45,10 @@ class IpSecurityHelperTest extends TestCase
 
         /* Assert */
         self::assertInstanceOf(InvalidArgumentException::class, $exception);
+        self::assertSame('Token length must be greater than 0, got: 0', $exception->getMessage());
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('got: -1');
+        generate_secure_token(-1);
     }
 
     #[Test]
