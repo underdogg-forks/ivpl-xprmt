@@ -12,6 +12,8 @@ import { quoteRow, savePayload, seedClientRow, seedQuote, seedQuoteSettings } fr
 
 const XHR = { 'X-Requested-With': 'XMLHttpRequest' };
 const INJECTION = ']|strtoupper|trim[';
+// A rule with a bracketed parameter: Form_validation would call call_user_func('strrev', 'abc') and store 'cba'.
+const PARAMETER_INJECTION = ']|call_user_func[abc';
 
 test.describe('Validation rule injection — invoices/ajax/save', () => {
   test.beforeEach(() => seedInvoiceSettings());
@@ -28,6 +30,20 @@ test.describe('Validation rule injection — invoices/ajax/save', () => {
     expect(json.success, JSON.stringify(json)).toBe(1);
     expect(stored, 'a function named by the attacker must not run on the posted field value').not.toBe('INJECTED-MARKER');
     expect(stored).toBe('injected-marker');
+  });
+
+  test('it does not let a posted invoice id hand an attacker chosen argument to a function', async ({ page }) => {
+    /* Arrange */
+    const invoiceId = seedInvoiceRow(seedClientRow(), { invoice_number: 'baseline' });
+
+    /* Act: with the posted number `strrev` the injected rule would store 'cba' in place of it */
+    const json = await saveItems(page, invoiceId, [], { invoice_id: `${invoiceId}${PARAMETER_INJECTION}`, invoice_number: 'strrev' });
+
+    /* Assert: read as a plain update of the invoice, stored exactly as submitted */
+    const stored = invoiceRow(invoiceId).invoice_number;
+    expect(json.success, JSON.stringify(json)).toBe(1);
+    expect(stored, 'a function named by the attacker must not run with an argument the attacker chose').not.toBe('cba');
+    expect(stored).toBe('strrev');
   });
 });
 
@@ -47,5 +63,20 @@ test.describe('Validation rule injection — quotes/ajax/save', () => {
     expect(json.success, JSON.stringify(json)).toBe(1);
     expect(stored, 'a function named by the attacker must not run on the posted field value').not.toBe('QINJECTED-MARKER');
     expect(stored).toBe('qinjected-marker');
+  });
+
+  test('it does not let a posted quote id hand an attacker chosen argument to a function', async ({ page }) => {
+    /* Arrange */
+    const quoteId = seedQuote(seedClientRow(), { quote_number: 'qbaseline' });
+    const form = { ...savePayload(quoteId), quote_id: `${quoteId}${PARAMETER_INJECTION}`, quote_number: 'strrev' };
+
+    /* Act */
+    const json = await (await page.request.post('/quotes/ajax/save', { headers: XHR, form })).json();
+
+    /* Assert */
+    const stored = quoteRow(quoteId).quote_number;
+    expect(json.success, JSON.stringify(json)).toBe(1);
+    expect(stored, 'a function named by the attacker must not run with an argument the attacker chose').not.toBe('cba');
+    expect(stored).toBe('strrev');
   });
 });
