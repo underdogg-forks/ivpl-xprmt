@@ -294,6 +294,7 @@ class AdminPaymentAmountRaceTest extends AbstractTestCase
         /* Assert */
         $json = json_decode($response->body(), true);
         $this->assertSame(1, $json['success'] ?? null, 'Body: ' . $response->body());
+        $this->assertDatabaseHas('ip_payments', ['invoice_id' => $invoiceId, 'payment_amount' => '450.00']);
     }
 
     #[Test]

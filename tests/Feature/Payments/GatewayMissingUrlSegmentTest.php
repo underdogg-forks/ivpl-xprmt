@@ -36,11 +36,17 @@ final class GatewayMissingUrlSegmentTest extends AbstractTestCase
     {
         /* Arrange */
         $this->actingAsGuest();
+        $paymentsBefore = $this->databaseCount('ip_payments');
+        $merchantBefore = $this->databaseCount('ip_merchant_responses');
 
         /* Act */
         $response = $this->request($method, $uri);
 
         /* Assert */
         self::assertSame(404, $response->statusCode(), 'Body: ' . substr($response->body(), 0, 300));
+        $this->assertResponseBodyNotContains($response, 'ArgumentCountError');
+        $this->assertResponseBodyNotContains($response, 'Too few arguments');
+        self::assertSame($paymentsBefore, $this->databaseCount('ip_payments'));
+        self::assertSame($merchantBefore, $this->databaseCount('ip_merchant_responses'));
     }
 }
