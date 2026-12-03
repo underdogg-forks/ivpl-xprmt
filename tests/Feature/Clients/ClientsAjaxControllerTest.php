@@ -102,6 +102,7 @@ class ClientsAjaxControllerTest extends AbstractTestCase
         for ($i = 0; $i < 7; $i++) {
             $this->seedClient(['client_name' => 'Latest Client ' . $i, 'client_active' => 1]);
         }
+        $this->seedClient(['client_name' => 'Deactivated Latest Co', 'client_active' => 0]);
 
         /* Act */
         $response = $this->request('GET', '/clients/ajax/get_latest', [], [], true);
@@ -110,6 +111,12 @@ class ClientsAjaxControllerTest extends AbstractTestCase
         /* Assert */
         self::assertCount(5, $json, 'get_latest must cap the result at 5 rows.');
         self::assertSame(200, $response->statusCode());
+        $this->assertResponseBodyNotContains($response, 'Deactivated Latest Co');
+        self::assertCount(5, array_unique(array_column($json, 'id')), 'get_latest must return five distinct clients.');
+        foreach ($json as $row) {
+            self::assertSame(['id', 'text'], array_keys($row));
+            self::assertStringStartsWith('Latest Client ', $row['text']);
+        }
     }
 
     #[Test]
