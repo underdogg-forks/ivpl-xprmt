@@ -27,6 +27,8 @@ class SetupCliControllerTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 403);
+        $this->assertResponseBodyContains($response, 'can only be accessed via the command line');
+        $this->assertDatabaseCount('ip_users', 1);
     }
 
     #[Test]

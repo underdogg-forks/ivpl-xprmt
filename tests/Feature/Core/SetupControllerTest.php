@@ -68,6 +68,7 @@ class SetupControllerTest extends AbstractTestCase
                 $response->statusCode(),
                 "Completed installations must block HTTP setup route [{$route}]."
             );
+            $this->assertResponseBodyContains($response, 'setup has already been completed');
         }
     }
 
