@@ -102,7 +102,7 @@ class ClientsAjaxControllerTest extends AbstractTestCase
         for ($i = 0; $i < 7; $i++) {
             $this->seedClient(['client_name' => 'Latest Client ' . $i, 'client_active' => 1]);
         }
-        $this->seedClient(['client_name' => 'Deactivated Latest Co', 'client_active' => 0]);
+        $this->seedClient(['client_name' => 'Deactivated Latest Co', 'client_active' => 0, 'client_date_created' => '2000-01-01 00:00:00']);
 
         /* Act */
         $response = $this->request('GET', '/clients/ajax/get_latest', [], [], true);
