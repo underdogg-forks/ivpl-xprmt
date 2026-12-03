@@ -114,6 +114,35 @@ XML);
         self::assertSame($first, $second);
     }
 
+    #[Test]
+    #[DataProvider('settingsOfTheCaller')]
+    public function it_leaves_the_libxml_error_buffer_and_the_setting_of_the_caller_as_it_found_them(bool $callerSetting): void
+    {
+        /* Arrange: libxml keeps its errors and its internal-errors switch globally, so the validator must hand both back */
+        $path     = $this->writeFile('<Report><ReportDocument><Id>1</Id></ReportDocument></Report>');
+        $previous = libxml_use_internal_errors($callerSetting);
+        libxml_clear_errors();
+
+        /* Act */
+        try {
+            (new FrenchEReportingValidator())->validate($path);
+            $bufferAfter  = libxml_get_errors();
+            $settingAfter = libxml_use_internal_errors();
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+
+        /* Assert */
+        self::assertSame([], $bufferAfter, 'The schema errors must not be left in the global libxml buffer.');
+        self::assertSame($callerSetting, $settingAfter, 'The switch of the caller must be restored.');
+    }
+
+    public static function settingsOfTheCaller(): array
+    {
+        return ['internal errors on' => [true], 'internal errors off' => [false]];
+    }
+
     public static function filesThatAreMissingOrEmpty(): array
     {
         return ['no such file' => [null], 'zero bytes' => ['']];
