@@ -33,6 +33,9 @@ final class LegacyLoginAndActiveStatusTest extends AbstractTestCase
         self::assertTrue($response->isRedirect());
         self::assertFalse(str_contains($response->redirectUrl(), 'dashboard'), 'A deactivated legacy account must not reach the dashboard.');
         self::assertArrayNotHasKey('user_id', $response->session());
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
+        self::assertSame('Email or Password incorrect.', $response->sessionValue('alert_error'));
+        $this->assertDatabaseHas('ip_login_log', ['login_name' => 'login_account:' . hash('sha256', $email), 'log_count' => 1]);
     }
 
     #[Test]
@@ -48,6 +51,10 @@ final class LegacyLoginAndActiveStatusTest extends AbstractTestCase
         /* Assert */
         self::assertFalse(str_contains($response->redirectUrl(), 'dashboard'));
         self::assertArrayNotHasKey('user_id', $response->session());
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
+        self::assertSame('Email or Password incorrect.', $response->sessionValue('alert_error'));
+        $this->assertDatabaseHas('ip_login_log', ['login_name' => 'login_account:' . hash('sha256', $email), 'log_count' => 1]);
+        $this->assertDatabaseHas('ip_users', ['user_email' => $email, 'user_active' => 2]);
     }
 
     #[Test]

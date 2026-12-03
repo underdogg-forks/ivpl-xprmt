@@ -82,6 +82,7 @@ final class LoginLockoutExpiryTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseRedirectsToRoute($response, 'dashboard');
+        $this->assertDatabaseMissing('ip_login_log', ['login_name' => $this->accountKey($email)]);
     }
 
     #[Test]
