@@ -219,6 +219,8 @@ exposure and for the URL Rewrite rules that the shipped `web.config` is built on
 
 ### Bug fixes
 
+- **`clients/ajax/get_latest` returned the five oldest clients instead of the five newest:** the endpoint, added in 2018 for the client select, sorted by `client_date_created` ascending, while `Mdl_clients::get_latest()` and `Mdl_users::get_latest()` sort by id, newest first. The endpoint now calls the model method. The client select stopped using it later in 2018, so nothing in the interface shows the difference, but the route is still served.
+
 - **Invoice and quote endpoints that accepted what they should refuse:** the invoice validation never enforced `user_id` (`rule` instead of `rules`) or `invoice_time_created` (no `field`), and `invoice_number` accepted markup characters; the archive search passed user input into `glob()` as a pattern; deleting an invoice or quote item only checked that the invoice or quote exists, so an item of another document could be deleted through it; `quotes/ajax/modal_quote_to_invoice` dereferenced a missing quote; and the aging report compared due dates with `NOW()` instead of `CURDATE()`, so an invoice counted in the wrong bucket depending on the time of day.
 
 - **Deleting an invoice or quote item through another document's URL removed the item:** `invoices/ajax/delete_item/<id>` and `quotes/ajax/delete_item/<id>` only checked that the document in the URL exists, then deleted the posted item id whichever document it belonged to, so one invoice's (or quote's) URL could remove a line of another and leave that document's totals stale. The item must now belong to the document named in the URL; any other combination answers `success: 0` and deletes nothing.
