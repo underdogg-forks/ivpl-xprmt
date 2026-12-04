@@ -50,10 +50,10 @@ class Mdl_Quote_Amounts extends CI_Model
     {
         // Get the basic totals
         $query = $this->db->query('
-            SELECT  SUM(item_subtotal) AS quote_item_subtotal,
-                    SUM(item_tax_total) AS quote_item_tax_total,
-                    SUM(item_subtotal) + SUM(item_tax_total) AS quote_total,
-                    SUM(item_discount) AS quote_item_discount
+            SELECT  COALESCE(SUM(item_subtotal), 0) AS quote_item_subtotal,
+                    COALESCE(SUM(item_tax_total), 0) AS quote_item_tax_total,
+                    COALESCE(SUM(item_subtotal) + SUM(item_tax_total), 0) AS quote_total,
+                    COALESCE(SUM(item_discount), 0) AS quote_item_discount
             FROM ip_quote_item_amounts
             WHERE item_id
                 IN (SELECT item_id FROM ip_quote_items WHERE quote_id = ' . $this->db->escape($quote_id) . ')
