@@ -50,10 +50,10 @@ class Mdl_Quote_Amounts extends CI_Model
     {
         // Get the basic totals
         $query = $this->db->query('
-            SELECT  SUM(item_subtotal) AS quote_item_subtotal,
-                    SUM(item_tax_total) AS quote_item_tax_total,
-                    SUM(item_subtotal) + SUM(item_tax_total) AS quote_total,
-                    SUM(item_discount) AS quote_item_discount
+            SELECT  COALESCE(SUM(item_subtotal), 0) AS quote_item_subtotal,
+                    COALESCE(SUM(item_tax_total), 0) AS quote_item_tax_total,
+                    COALESCE(SUM(item_subtotal) + SUM(item_tax_total), 0) AS quote_total,
+                    COALESCE(SUM(item_discount), 0) AS quote_item_discount
             FROM ip_quote_item_amounts
             WHERE item_id
                 IN (SELECT item_id FROM ip_quote_items WHERE quote_id = ' . $this->db->escape($quote_id) . ')
@@ -274,7 +274,7 @@ class Mdl_Quote_Amounts extends CI_Model
                     FROM ip_quote_amounts
                     JOIN ip_quotes ON ip_quotes.quote_id = ip_quote_amounts.quote_id
                         AND MONTH(ip_quotes.quote_date_created) = MONTH(NOW() - INTERVAL 1 MONTH)
-                        AND YEAR(ip_quotes.quote_date_created) = YEAR(NOW())
+                        AND YEAR(ip_quotes.quote_date_created) = YEAR(NOW() - INTERVAL 1 MONTH)
                     GROUP BY ip_quotes.quote_status_id')->result_array();
                 break;
             case 'this-quarter':
@@ -296,7 +296,7 @@ class Mdl_Quote_Amounts extends CI_Model
                     FROM ip_quote_amounts
                     JOIN ip_quotes ON ip_quotes.quote_id = ip_quote_amounts.quote_id
                         AND QUARTER(ip_quotes.quote_date_created) = QUARTER(NOW() - INTERVAL 1 QUARTER)
-                        AND YEAR(ip_quotes.quote_date_created) = YEAR(NOW())
+                        AND YEAR(ip_quotes.quote_date_created) = YEAR(NOW() - INTERVAL 1 QUARTER)
                     GROUP BY ip_quotes.quote_status_id')->result_array();
                 break;
             case 'this-year':
