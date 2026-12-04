@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Unit\Core;
+namespace Tests\Unit\Invoices\Models;
 
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
@@ -12,7 +12,7 @@ use Tests\Concerns\UsesCodeIgniterModels;
  * the HTTP-level tests only look at the stored amounts, so a guard that stored nothing but reported
  * success (return true) was never noticed.
  */
-final class InvoiceAmountsNegativeGuardReturnTest extends AbstractTestCase
+final class MdlInvoiceAmountsTest extends AbstractTestCase
 {
     use UsesCodeIgniterModels;
 
