@@ -1,7 +1,7 @@
 /**
  * Browser coverage for the PayPal guest gateway flow
  * (/guest/gateways/paypal/*) on application/modules/paypal/.
- * Mirrors tests/Feature/Payments/PaypalFlowTest.php.
+ * Mirrors tests/Feature/Payments/PaypalControllerTest.php.
  *
  * The guard clauses (method, key, status, already-paid) run before any call to
  * PayPal and are exercised here. The tests that assert on PayPal's *response*
@@ -72,8 +72,8 @@ test.describe('PayPal — frontend order creation submission', () => {
      * Playwright can't stub the server-side PayPal call — gracefully reported
      * a 500 with a JSON error body (see Paypal::paypal_create_order()). */
     expect([200, 302, 303, 307, 500]).toContain(response.status());
-    /* Response validation (order ID, approval URL, etc.) stays in PaypalFlowTest.php */
+    /* Response validation (order ID, approval URL, etc.) stays in PaypalControllerTest.php */
   });
 });
 
-/* Gateway response tests (PayPal API validation) are covered by tests/Feature/Payments/PaypalFlowTest.php */
+/* Gateway response tests (PayPal API validation) are covered by tests/Feature/Payments/PaypalControllerTest.php */
