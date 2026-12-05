@@ -160,6 +160,12 @@ jobs:
       - name: Config-parity guard (release gate)
         run: php .claude/skills/config-parity-guard/audit.php
 
+      - name: List tests
+        run: |
+          env -u DB_HOSTNAME -u DB_PORT -u DB_DATABASE -u DB_USERNAME -u DB_PASSWORD vendor/bin/phpunit --list-tests | grep '^ - ' | sed 's/^ - //' | sort > /tmp/list.txt
+          echo "LISTCOUNT $(wc -l < /tmp/list.txt)"
+          sed 's/^/TESTID /' /tmp/list.txt
+
       - name: Run PHPUnit
         # DB_* MUST be unset here. They are set at job level for the schema-build
         # steps above, but if they survive into this step PHP's Dotenv sees them
