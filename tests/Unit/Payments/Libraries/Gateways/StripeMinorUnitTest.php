@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  * checkout session and the callback amount check depend on.
  *
  * The end-to-end behaviour is exercised in
- * tests/Feature/Payments/StripeFlowTest.php.
+ * tests/Feature/Payments/StripeControllerTest.php.
  */
 class StripeMinorUnitTest extends TestCase
 {
