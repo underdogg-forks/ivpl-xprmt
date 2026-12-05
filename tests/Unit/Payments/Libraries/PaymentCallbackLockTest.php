@@ -13,7 +13,7 @@ use Tests\Concerns\UsesCodeIgniterModels;
 /**
  * GHSA-c2qp-26qj-6gf6 / GHSA-m2c5-pmxf-qfh5: PaymentCallbackLock serializes concurrent payment
  * writers with a connection-scoped MySQL advisory lock. The existing feature-level race tests
- * (AdminPaymentAmountRaceTest, GatewayPaymentRaceTest) prove the application-level behavior —
+ * (PaymentsAjaxControllerTest, PaymentsControllerTest, StripeControllerTest, PaypalControllerTest) prove the application-level behavior —
  * that a second request blocks until the first one finishes — but every one of them dispatches
  * each request as its own subprocess, so the lock is also released implicitly the instant that
  * process exits (MySQL frees a session's advisory locks when its connection closes), whether or

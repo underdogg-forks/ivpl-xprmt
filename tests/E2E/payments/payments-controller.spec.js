@@ -1,6 +1,6 @@
 /**
  * Browser coverage for application/modules/payments/controllers/Payments.php.
- * Mirrors tests/Feature/Payments/PaymentsFeatureTest.php.
+ * Mirrors tests/Feature/Payments/PaymentsControllerTest.php.
  * Required fields (Mdl_Payments::validation_rules): invoice_id, payment_amount
  * (also `callback_validate_payment_amount` — can't exceed the invoice balance),
  * payment_date.
