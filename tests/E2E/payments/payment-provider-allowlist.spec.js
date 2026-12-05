@@ -1,6 +1,6 @@
 /**
  * Browser coverage for the payment-provider allowlist on the guest payment
- * form. Mirrors tests/Feature/Payments/PaymentProviderAllowlistTest.php — an
+ * form. Mirrors tests/Feature/Payments/PaymentInformationControllerTest.php — an
  * unknown / traversal / internal-method provider segment must 404, and no
  * provider segment must not crash.
  */
