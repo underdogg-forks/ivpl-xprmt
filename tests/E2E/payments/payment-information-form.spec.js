@@ -8,6 +8,7 @@
 
 import { test, expect } from '../test.js';
 import { createPayableGuestInvoice } from '../support/fixtures.js';
+import { dbExec } from '../support/db.js';
 
 const FORM = (key) => `/guest/payment_information/form/${key}`;
 
@@ -55,6 +56,25 @@ test.describe('Guest payment form — payability guards', () => {
     /* Assert */
     expect(response.status()).toBe(200);
     expect(await response.text()).not.toMatch(/Fatal error|A PHP Error was encountered/i);
+  });
+
+  test('it escapes a stored client country that is not a country code', async ({ page }) => {
+    /* Arrange: the public page is opened without a session */
+    const invoice = await createPayableGuestInvoice(page, { statusId: 2, balance: '100.00' });
+    dbExec(
+      'UPDATE ip_clients SET client_country = \'<xmp><p title="</xmp><svg onload=alert(1)>">\''
+      + ` WHERE client_id = ${invoice.clientId}`,
+    );
+    const anon = await page.context().browser().newContext({ baseURL: new URL(page.url()).origin });
+    const visitor = await anon.newPage();
+
+    /* Act */
+    await visitor.goto(FORM(invoice.key));
+
+    /* Assert: the value is shown as text and creates no element */
+    await expect(visitor.locator('.client-adress-country-line').first()).toContainText('<svg onload=alert(1)>');
+    await expect(visitor.locator('.client-adress-country-line svg, .client-adress-country-line xmp')).toHaveCount(0);
+    await anon.close();
   });
 
   test('it does not expose php errors for an already paid invoice', async ({ page }) => {
