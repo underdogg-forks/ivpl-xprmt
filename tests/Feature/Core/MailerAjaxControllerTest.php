@@ -68,6 +68,7 @@ class MailerAjaxControllerTest extends AbstractTestCase
 
         /* Assert */
         self::assertTrue($response->isRedirect());
+        $this->assertResponseRedirectsToRoute($response, 'invoices/view/' . $invoiceId);
     }
 
     #[Test]
@@ -104,6 +105,7 @@ class MailerAjaxControllerTest extends AbstractTestCase
 
         /* Assert */
         self::assertTrue($response->isRedirect());
+        $this->assertResponseRedirectsToRoute($response, 'quotes/view/' . $quoteId);
     }
 
     #[Test]

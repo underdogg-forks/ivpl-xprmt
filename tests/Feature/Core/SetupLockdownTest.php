@@ -34,6 +34,7 @@ final class SetupLockdownTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 403);
+        $this->assertResponseBodyContains($response, 'setup has already been completed');
         self::assertSame(
             'upgrade_tables',
             $response->sessionValue('install_step'),
@@ -107,6 +108,7 @@ final class SetupLockdownTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($locked, 403);
+        $this->assertResponseBodyContains($locked, 'setup has already been completed');
         self::assertNull($locked->sessionValue('install_step'), 'A locked setup must not initialise wizard state.');
     }
 
@@ -155,6 +157,8 @@ final class SetupLockdownTest extends AbstractTestCase
                 $response->statusCode(),
                 "SETUP_COMPLETED={$value} is a truthy env_bool() value and must lock the setup."
             );
+            $this->assertResponseBodyContains($response, 'setup has already been completed');
+            $this->assertResponseBodyNotContains($response, 'btn_continue');
         }
     }
 

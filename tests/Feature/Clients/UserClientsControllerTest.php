@@ -214,12 +214,14 @@ class UserClientsControllerTest extends AbstractTestCase
 
         /* Arrange */
         $nonexistentId = 999999;
+        $survivorId    = $this->seedAssignment($this->seedSecondaryUser(), $this->seedClient());
 
         /* Act */
         $response = $this->postWithValidCsrfToken('/user_clients/delete/' . $nonexistentId);
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertDatabaseHas('ip_user_clients', ['user_client_id' => $survivorId]);
     }
 
     // -------------------------------------------------------------------------

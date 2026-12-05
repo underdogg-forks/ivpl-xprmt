@@ -35,5 +35,6 @@ class VersionsControllerTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET [/settings] must redirect. Got [%d].', $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 }

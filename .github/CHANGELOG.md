@@ -221,6 +221,8 @@ in progress in this release.
 
 ### Bug fixes
 
+- **`clients/ajax/get_latest` returned the five oldest clients instead of the five newest:** the endpoint, added in 2018 for the client select, sorted by `client_date_created` ascending, while `Mdl_clients::get_latest()` and `Mdl_users::get_latest()` sort by id, newest first. The endpoint now calls the model method. The client select stopped using it later in 2018, so nothing in the interface shows the difference, but the route is still served.
+
 - **Missing English strings for the services, payment-reminders and e-invoicing UI:** the views, controllers and models for these features (`application/modules/services/`, the invoice reminders panel, the Peppol/e-invoicing status UI) were present, but 53 of the `trans()` keys they reference — `services`, `service_name`, `payment_reminders`, `reminder_sent`, `electronic_invoicing`, `peppol_id_missing`, `user_einvoice_identifier`, and the rest — had no English string defined, so those views would have echoed the raw key or an empty string instead of real text. Found while porting `LanguageKeysDefinedTest` (and other regression tests) from the `ivpl/modules-180` branch, which already had these defined; added the same 53 keys to `ip_lang.php`.
 
 - **Gateway page links with a lower-case name returned 404 when two gateways were enabled:** `Payment_information::form()` listed the drivers in config case (`PayPal`) but compared the requested name case-sensitively, so `form/<key>/paypal`, the address the PayPal page itself links back to, was refused. The name is now matched case-insensitively and dispatched as the listed driver.

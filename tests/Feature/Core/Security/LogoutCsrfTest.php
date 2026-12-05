@@ -92,6 +92,8 @@ final class LogoutCsrfTest extends AbstractTestCase
         $response = $this->post('/sessions/logout', ['_ip_csrf' => 'forged-token-0123456789-abcdefghi'], [], ['ip_csrf_cookie' => 'logout-csrf-token-0123456789-abcdef']);
 
         /* Assert: the session survives -- a present-but-wrong token must not destroy it either */
+        $this->assertResponseStatusCode($response, 403);
+        $this->assertResponseBodyContains($response, 'The action you have requested is not allowed.');
         self::assertTrue(
             $response->sessionActive(),
             'A POST to /sessions/logout with a mismatching CSRF token must not destroy the session.'

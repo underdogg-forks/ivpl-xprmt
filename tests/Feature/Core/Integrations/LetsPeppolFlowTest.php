@@ -113,6 +113,7 @@ class LetsPeppolFlowTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET [/integrations/settings/edit/%d] must redirect. Got [%d].', $id, $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     // =========================================================================
@@ -367,6 +368,7 @@ class LetsPeppolFlowTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET [/integrations/history/%d] must redirect. Got [%d].', $invoiceId, $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     // =========================================================================

@@ -130,5 +130,6 @@ class CoreAjaxControllerTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET [/clients/status/active] must redirect. Got [%d].', $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 }

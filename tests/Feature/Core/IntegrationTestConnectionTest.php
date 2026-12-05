@@ -89,9 +89,15 @@ class IntegrationTestConnectionTest extends AbstractTestCase
 
         /* Act */
         $response = $this->get('/integrations/settings/test_connection/' . $id);
+        $put      = $this->request('PUT', '/integrations/settings/test_connection/' . $id);
 
         /* Assert */
         $this->assertResponseStatusCode($response, 405);
+        $this->assertResponseBodyContains($response, 'Method not allowed');
+        $this->assertResponseBodyNotContains($response, '"reachable"');
+        $this->assertResponseStatusCode($put, 405);
+        $this->assertResponseBodyContains($put, 'Method not allowed');
+        $this->assertResponseBodyNotContains($put, '"reachable"');
     }
 
     #[Test]
@@ -121,6 +127,8 @@ class IntegrationTestConnectionTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated POST [/integrations/settings/test_connection/%d] must redirect. Got [%d].', $id, $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
+        $this->assertResponseBodyNotContains($response, '"reachable"');
     }
 
     #[Test]

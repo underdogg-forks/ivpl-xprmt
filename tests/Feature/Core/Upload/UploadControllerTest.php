@@ -98,6 +98,7 @@ final class UploadControllerTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 404);
+        $this->assertResponseBodyContains($response, 'Error: File not found on server.');
     }
 
     #[Test]

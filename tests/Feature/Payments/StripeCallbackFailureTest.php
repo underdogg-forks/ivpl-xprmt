@@ -130,6 +130,8 @@ final class StripeCallbackFailureTest extends AbstractTestCase
         /* Arrange: gateway not configured; the SDK client must only be built when needed */
         $this->databaseDelete('ip_settings', ['setting_key' => 'gateway_stripe_apiKey']);
         $this->mockStripe([]);
+        $paymentsBefore = $this->databaseCount('ip_payments');
+        $merchantBefore = $this->databaseCount('ip_merchant_responses');
 
         /* Act */
         $malformed = $this->get('/guest/gateways/stripe/callback/cs_evil.payload:1');
@@ -140,6 +142,9 @@ final class StripeCallbackFailureTest extends AbstractTestCase
         $this->assertResponseRedirectsToRoute($malformed, 'guest/view/invoices');
         $this->assertResponseStatusCode($nonPost, 404);
         $this->assertResponseStatusCode($unknown, 404);
+        self::assertSame(self::ERROR_MESSAGE, $malformed->sessionValue('alert_error'));
+        self::assertSame($paymentsBefore, $this->databaseCount('ip_payments'));
+        self::assertSame($merchantBefore, $this->databaseCount('ip_merchant_responses'));
     }
 
     private function seedPayableInvoice(): int

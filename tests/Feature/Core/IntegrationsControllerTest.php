@@ -181,6 +181,7 @@ class IntegrationsControllerTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET [%s] must redirect to login. Got [%d].', $uri, $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     /**

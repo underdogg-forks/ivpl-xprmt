@@ -98,6 +98,9 @@ class LoginSecurityTest extends AbstractTestCase
         $response = $this->post('/sessions/login', $payload);
 
         /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
+        self::assertSame('Email or Password incorrect.', $response->sessionValue('alert_error'));
+        self::assertArrayNotHasKey('user_id', $response->session());
         self::assertFalse(
             $response->contains('dashboard'),
             'A failed login response body must not contain dashboard content.'

@@ -97,6 +97,7 @@ final class CronKeyRateLimitTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 200);
+        $this->assertDatabaseMissing('ip_login_log', ['login_name' => $this->key()]);
     }
 
     #[Test]
@@ -110,6 +111,8 @@ final class CronKeyRateLimitTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 429);
+        $this->assertResponseBodyContains($response, 'Wrong cron key provided');
+        $this->assertDatabaseHas('ip_login_log', ['login_name' => $this->key(), 'log_count' => 10]);
     }
 
     #[Test]

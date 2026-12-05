@@ -34,6 +34,7 @@ final class IntegrationRetryPolicy
 
         for ($attempt = 1; $attempt <= $this->maximumAttempts; $attempt++) {
             $this->attempts = $attempt;
+            $retryable      = true;
             try {
                 $response = $operation();
                 if ( ! is_array($response)) {
@@ -49,14 +50,18 @@ final class IntegrationRetryPolicy
                         ?? 'Provider read operation failed.'
                 );
 
-                if ( ! $this->isRetryableHttpCode((int) ($response['http_code'] ?? 0))) {
-                    throw $lastError;
-                }
+                $retryable = $this->isRetryableHttpCode((int) ($response['http_code'] ?? 0));
             } catch (Throwable $e) {
                 $lastError = $e;
                 if ( ! $this->isRetryableException($e)) {
                     throw $e;
                 }
+            }
+
+            // Thrown outside the try: inside it, the catch would judge this error by its wording, so a 401 whose
+            // message mentions a "connection" would be retried although its HTTP status says it never will pass.
+            if ( ! $retryable) {
+                throw $lastError;
             }
 
             if ($attempt < $this->maximumAttempts) {

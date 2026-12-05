@@ -90,6 +90,7 @@ final class CsrfExpirationIndependenceTest extends AbstractTestCase
 
         /* Assert */
         self::assertSame(403, $response->statusCode());
+        $this->assertResponseBodyContains($response, 'The action you have requested is not allowed.');
     }
 
     /**

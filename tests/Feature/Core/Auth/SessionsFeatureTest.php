@@ -55,6 +55,7 @@ class SessionsFeatureTest extends AbstractTestCase
                 $response->statusCode()
             )
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     #[Test]

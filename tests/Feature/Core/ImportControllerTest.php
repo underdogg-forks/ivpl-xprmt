@@ -96,6 +96,7 @@ class ImportControllerTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET [/import] must redirect. Got [%d].', $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     #[Test]

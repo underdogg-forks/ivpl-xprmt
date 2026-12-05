@@ -160,7 +160,7 @@ final class UserClientAssignmentReadAuthorizationTest extends AbstractTestCase
     public function it_checks_a_non_empty_user_id_even_when_assignments_are_staged_in_the_session(string $endpoint): void
     {
         /* Arrange: a user is being created (clients staged in the session) while the request names another user's id */
-        [$victimId] = $this->victimWithOneClient();
+        [$victimId, $victimClientId] = $this->victimWithOneClient();
         $this->actingAsAdmin($this->seedAdmin());
         $this->sessionData['user_clients'] = [1 => 1];
 
@@ -169,6 +169,9 @@ final class UserClientAssignmentReadAuthorizationTest extends AbstractTestCase
 
         /* Assert: the id is authorised before the session-backed branch is chosen */
         self::assertSame(403, $response->statusCode(), 'Body: ' . substr($response->body(), 0, 300));
+        $this->assertResponseBodyContains($response, 'Access denied');
+        $this->assertResponseBodyNotContains($response, self::SECRET_CLIENT);
+        $this->assertDatabaseCount('ip_user_clients', 1, ['user_id' => $victimId, 'client_id' => $victimClientId]);
     }
 
     /**
@@ -185,6 +188,8 @@ final class UserClientAssignmentReadAuthorizationTest extends AbstractTestCase
 
         /* Assert: the endpoint listed assignments and rendered a view that no longer exists */
         self::assertSame(404, $response->statusCode());
+        $this->assertResponseBodyNotContains($response, 'div_user_client_table');
+        self::assertSame(404, $this->ajax('GET', '/users/ajax/load_user_client_table/1')->statusCode());
     }
 
     #[Test]

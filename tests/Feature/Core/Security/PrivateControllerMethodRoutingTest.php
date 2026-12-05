@@ -69,5 +69,11 @@ final class PrivateControllerMethodRoutingTest extends AbstractTestCase
         $this->assertResponseStatusCode($render, 404);
         $this->assertResponseStatusCode($loadView, 404);
         $this->assertResponseStatusCode($buffer, 404);
+
+        /* Assert: an authenticated administrator and a POST fare no better, and the bare module URL is unroutable too */
+        $this->actingAsAdmin();
+        $this->assertResponseStatusCode($this->get('/layout/layout/render'), 404);
+        $this->assertResponseStatusCode($this->post('/layout/layout/load_view/layout/layout'), 404);
+        $this->assertResponseStatusCode($this->get('/layout'), 404);
     }
 }

@@ -43,6 +43,8 @@ class IntegrationsViewLanguageTest extends TestCase
 
         foreach (['incoming_invoices', 'einvoice_providers', 'einvoice', 'einvoice_history'] as $key) {
             self::assertArrayHasKey($key, $lang, "Navigation label '{$key}' must be defined");
+            self::assertIsString($lang[$key], "Navigation label '{$key}' must be a string");
+            self::assertNotSame('', trim($lang[$key]), "Navigation label '{$key}' must not be blank");
         }
     }
 

@@ -71,6 +71,7 @@ class DashboardControllerTest extends AbstractTestCase
             $response->isRedirect(),
             sprintf('Unauthenticated GET /dashboard must redirect. Got status [%d].', $response->statusCode())
         );
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 
     #[Test]

@@ -158,10 +158,12 @@ final class PasswordResetRateLimitTest extends AbstractTestCase
         $this->seedLog($this->emailKey($email), 3, '-30 minutes');
 
         /* Act */
-        $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => $email]);
+        $response = $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => $email]);
 
         /* Assert */
+        self::assertTrue($response->isRedirect());
         self::assertSame('', $this->tokenOf($userId));
+        $this->assertDatabaseHas('ip_login_log', ['login_name' => $this->emailKey($email), 'log_count' => 3]);
     }
 
     #[Test]
@@ -205,10 +207,13 @@ final class PasswordResetRateLimitTest extends AbstractTestCase
         $this->seedLog($this->ipKey(), 5, '-30 minutes');
 
         /* Act */
-        $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => $email]);
+        $response = $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => $email]);
 
         /* Assert */
+        self::assertTrue($response->isRedirect());
         self::assertSame('', $this->tokenOf($userId));
+        $this->assertDatabaseMissing('ip_login_log', ['login_name' => $this->emailKey($email)]);
+        $this->assertDatabaseHas('ip_login_log', ['login_name' => $this->ipKey(), 'log_count' => 5]);
     }
 
     #[Test]
