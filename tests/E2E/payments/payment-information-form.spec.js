@@ -2,7 +2,7 @@
  * Browser coverage for the guest payment-information form
  * (/guest/payment_information/form/{key}) on
  * application/modules/guest/controllers/Payment_information.php.
- * Mirrors tests/Feature/Payments/PaymentInformationFormTest.php — the payability
+ * Mirrors tests/Feature/Payments/PaymentInformationControllerTest.php — the payability
  * checks that run before any gateway is involved.
  */
 
