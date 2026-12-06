@@ -295,8 +295,13 @@ class Sessions extends Base_Controller
                     'user_passwordreset_token_expiry' => $expiry_timestamp,
                 ];
 
-                $this->db->where('user_email', $email);
+                $this->db->where('user_id', $user->user_id);
                 $this->db->update('ip_users', $db_array);
+
+                // The users table compares emails with an accent-insensitive collation, so the submitted address can
+                // match an account whose stored address is a different mailbox (bücher.example vs bucher.example).
+                // The link goes to the stored address only.
+                $recipient = (string) $user->user_email;
 
                 // Send the email with reset link
                 $this->load->helper('mailer');
@@ -316,7 +321,7 @@ class Sessions extends Base_Controller
                 if (mailer_configured()) {
                     $this->load->helper('mailer/phpmailer');
 
-                    if ( ! phpmail_send($email_from, $email, trans('password_reset'), $email_message)) {
+                    if ( ! phpmail_send($email_from, $recipient, trans('password_reset'), $email_message)) {
                         $email_failed = true;
                     }
                 } else {
@@ -330,12 +335,12 @@ class Sessions extends Base_Controller
                     // itself, the same way: otherwise a development copy with no mailer
                     // configured could still mail a real user.
                     $email_override = trim((string) env('EMAIL_OVERRIDE_TO', ''));
-                    $email_to       = $email;
+                    $email_to       = $recipient;
                     $email_subject  = trans('password_reset');
 
                     if ($email_override !== '') {
                         $this->load->helper('mailer/phpmailer');
-                        $intended = email_override_intended_recipients($email);
+                        $intended = email_override_intended_recipients($recipient);
 
                         $email_to      = $email_override;
                         $email_subject = '[DEV] ' . $email_subject;
