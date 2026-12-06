@@ -3,6 +3,7 @@
 namespace Tests\Feature\Payments;
 
 use Cryptor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
@@ -26,6 +27,17 @@ final class StripeCallbackMessagesTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_stripe_apiKey', 'setting_value' => Cryptor::Encrypt('sk_test_fake_key', self::ENCRYPTION_KEY)]);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_stripe_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_stripe_payment_method', 'setting_value' => '1']);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: int, 2: string}>
+     */
+    public static function currenciesAndTheirAdminAmount(): array
+    {
+        return [
+            'two-decimal currency'  => ['eur', 5000, 'amount: 50,'],
+            'zero-decimal currency' => ['jpy', 5000, 'amount: 5000,'],
+        ];
     }
 
     #[Test]
@@ -130,6 +142,47 @@ final class StripeCallbackMessagesTest extends AbstractTestCase
         self::assertSame(0, $this->databaseCount('ip_payments', ['payment_external_id' => 'pi_unpaid']));
     }
 
+    #[Test]
+    #[DataProvider('currenciesAndTheirAdminAmount')]
+    public function it_books_a_paid_checkout_session_and_records_its_amount_without_the_payment_intent_fields(string $currency, int $amountMinor, string $expectedAmount): void
+    {
+        /* Arrange: a real Checkout Session carries amount_total and currency; amount_received and application_fee_amount belong to the PaymentIntent */
+        $this->databaseUpdate('ip_settings', ['setting_value' => strtoupper($currency)], ['setting_key' => 'gateway_stripe_currency']);
+        $invoiceId = $this->seedInvoice($this->seedClient(), ['invoice_status_id' => 2], ['invoice_balance' => $currency === 'jpy' ? '5000.00' : '50.00']);
+        $urlKey    = $this->urlKeyOf($invoiceId);
+        $this->mockStripe($this->paidSession($urlKey, 'pi_real_shape', $amountMinor, $currency));
+
+        /* Act */
+        $response = $this->get('/guest/gateways/stripe/callback/cs_test_callback');
+
+        /* Assert: the guest is told it worked, the payment is booked once, and the admin record is a success line, not an exception */
+        self::assertStringContainsString('Payment', (string) $response->sessionValue('alert_success'));
+        self::assertNull($response->sessionValue('alert_error'));
+        self::assertSame(1, $this->databaseCount('ip_payments', ['payment_external_id' => 'pi_real_shape']));
+        $merchant = $this->databaseFetchOne('ip_merchant_responses', ['invoice_id' => $invoiceId]);
+        self::assertNotNull($merchant);
+        self::assertStringNotContainsString('exception', (string) $merchant['merchant_response']);
+        self::assertStringContainsString($expectedAmount, (string) $merchant['merchant_response']);
+        self::assertStringContainsString('session ID: cs_test_callback', (string) $merchant['merchant_response']);
+    }
+
+    #[Test]
+    public function it_does_not_report_a_fee_the_checkout_session_does_not_carry(): void
+    {
+        /* Arrange */
+        $invoiceId = $this->seedPayableInvoice();
+        $this->mockStripe($this->paidSession($this->urlKeyOf($invoiceId), 'pi_no_fee', 5000));
+
+        /* Act */
+        $this->get('/guest/gateways/stripe/callback/cs_test_callback');
+
+        /* Assert: no invented "fee: 0" line */
+        $merchant = $this->databaseFetchOne('ip_merchant_responses', ['invoice_id' => $invoiceId]);
+        self::assertNotNull($merchant);
+        self::assertStringContainsString('amount: 50,', (string) $merchant['merchant_response']);
+        self::assertStringNotContainsString('fee:', (string) $merchant['merchant_response']);
+    }
+
     private function seedPayableInvoice(): int
     {
         return $this->seedInvoice($this->seedClient(), ['invoice_status_id' => 2], ['invoice_balance' => '50.00']);
@@ -148,20 +201,18 @@ final class StripeCallbackMessagesTest extends AbstractTestCase
     private function paidSession(string $urlKey, string $paymentIntent, int $amountMinor, string $currency = 'eur', string $paymentStatus = 'paid'): array
     {
         return [['status' => 200, 'body' => json_encode([
-            'id'                     => 'cs_test_callback',
-            'object'                 => 'checkout.session',
-            'status'                 => 'complete',
-            'mode'                   => 'payment',
-            'payment_status'         => $paymentStatus,
-            'client_reference_id'    => $urlKey,
-            'payment_intent'         => $paymentIntent,
-            'currency'               => $currency,
-            'amount_total'           => $amountMinor,
-            'amount_received'        => $amountMinor,
-            'application_fee_amount' => 0,
-            'livemode'               => false,
-            'cancellation_reason'    => null,
-            'last_payment_error'     => null,
+            'id'                  => 'cs_test_callback',
+            'object'              => 'checkout.session',
+            'status'              => 'complete',
+            'mode'                => 'payment',
+            'payment_status'      => $paymentStatus,
+            'client_reference_id' => $urlKey,
+            'payment_intent'      => $paymentIntent,
+            'currency'            => $currency,
+            'amount_total'        => $amountMinor,
+            'livemode'            => false,
+            'cancellation_reason' => null,
+            'last_payment_error'  => null,
         ])]];
     }
 }
