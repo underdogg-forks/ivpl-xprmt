@@ -262,9 +262,7 @@ class SessionsFeatureTest extends AbstractTestCase
         $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => 'owner@bucher.example']);
 
         /* Assert: the link went to the owner's mailbox, never to the requested address; the token sits on the owner only */
-        $to = $this->recordedEnvelope()['to'];
-        self::assertNotContains('owner@bucher.example', $to, 'The reset link must not be sent to the address the request named.');
-        self::assertCount(1, $to, 'Exactly one mail, to the stored address.');
+        self::assertSame(['owner@xn--bcher-kva.example'], $this->recordedEnvelope()['to'], 'The one mail goes to the stored address in its SMTP (punycode) form.');
         self::assertSame(1, $this->usersWithResetToken());
         self::assertNotSame('', (string) $this->databaseFetchOne('ip_users', ['user_id' => $ownerId])['user_passwordreset_token']);
         self::assertSame('', (string) $this->databaseFetchOne('ip_users', ['user_id' => $otherId])['user_passwordreset_token']);
