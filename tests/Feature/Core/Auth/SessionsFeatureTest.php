@@ -269,6 +269,23 @@ class SessionsFeatureTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_stores_a_reset_token_on_exactly_one_account_when_two_stored_addresses_compare_equal(): void
+    {
+        /* Arrange: ip_users.user_email has no unique index, so both spellings can be stored; the collation treats them as one */
+        $this->startSmtpRecorder();
+        $this->seedResetUser('owner@b' . "\u{FC}" . 'cher.example', 1);
+        $this->seedResetUser('owner@bucher.example', 1);
+
+        /* Act */
+        $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => 'owner@bucher.example']);
+
+        /* Assert: the one matched account holds the token and its own address got the one mail */
+        self::assertSame(1, $this->usersWithResetToken(), 'A token must be written to the matched account only.');
+        $holder = $this->databaseSelect("SELECT user_email FROM ip_users WHERE user_passwordreset_token IS NOT NULL AND user_passwordreset_token <> ''")[0]['user_email'];
+        self::assertSame([$holder === 'owner@bucher.example' ? $holder : 'owner@xn--bcher-kva.example'], $this->recordedEnvelope()['to']);
+    }
+
+    #[Test]
     public function it_mails_the_reset_link_to_the_stored_address_when_the_request_differs_in_case(): void
     {
         /* Arrange: positive control, the owner's own request in a different case reaches the stored address */
