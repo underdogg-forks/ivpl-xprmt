@@ -1,0 +1,6 @@
+decimal_places,source_amount,observed_integer
+0,500,50000
+3,1.005,1005
+2,-14.20,1420
+2,0.001,0
+3,-2.500,-2500
