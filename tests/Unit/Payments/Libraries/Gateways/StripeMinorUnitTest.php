@@ -97,9 +97,11 @@ class StripeMinorUnitTest extends TestCase
     }
 
     #[Test]
-    public function it_rounds_to_the_nearest_minor_unit(): void
+    public function it_refuses_a_balance_with_more_decimals_than_the_currency_has_instead_of_rounding_it(): void
     {
-        self::assertSame(2_000, amount_to_minor_units('19.999', stripe_minor_unit_multiplier('EUR')));
+        $this->expectException(InvalidArgumentException::class);
+
+        amount_to_minor_units('19.999', stripe_minor_unit_multiplier('EUR'));
     }
 
     #[Test]
