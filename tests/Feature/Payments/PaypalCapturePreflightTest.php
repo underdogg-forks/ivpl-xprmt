@@ -432,4 +432,25 @@ final class PaypalCapturePreflightTest extends AbstractTestCase
             'id' => 'PAYPAL-ORDERRESOURCE',
         ])];
     }
+
+    #[Test]
+    public function it_books_nothing_when_the_capture_names_a_different_invoice_than_the_verified_order(): void
+    {
+        /* Arrange: the order verifies against invoice A, but the capture PayPal returns names invoice B */
+        $invoiceA = $this->seedPayableInvoice();
+        $invoiceB = $this->seedPayableInvoice();
+        $this->mockPaypal([
+            $this->authResponse(),
+            $this->orderDetails($invoiceA, '50.00'),
+            $this->captureResult($invoiceB, '50.00', 'CAP-SWAPPED'),
+        ]);
+
+        /* Act */
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERSWAP');
+
+        /* Assert: neither invoice is credited and the user is told the payment failed */
+        $this->assertDatabaseCount('ip_payments', $this->paymentsAtStart);
+        $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-SWAPPED']);
+        self::assertSame(self::FAILED, $response->sessionValue('alert_error'));
+    }
 }

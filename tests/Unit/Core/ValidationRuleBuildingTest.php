@@ -38,7 +38,8 @@ final class ValidationRuleBuildingTest extends AbstractTestCase
         $rules = $model->validation_rules_save_invoice()['invoice_number']['rules'];
 
         /* Assert: no part of the attacker string reaches the rule; the clause that adds the uniqueness scope is omitted entirely */
-        self::assertSame('is_unique[ip_invoices.invoice_number]', $rules);
+        self::assertSame('is_unique[ip_invoices.invoice_number]', $this->uniquenessRule($rules));
+        self::assertStringNotContainsString('call_user_func', $rules);
     }
 
     #[Test]
@@ -52,7 +53,7 @@ final class ValidationRuleBuildingTest extends AbstractTestCase
         $rules = $model->validation_rules_save_invoice()['invoice_number']['rules'];
 
         /* Assert */
-        self::assertSame('is_unique[ip_invoices.invoice_number.invoice_id.42]', $rules);
+        self::assertSame('is_unique[ip_invoices.invoice_number.invoice_id.42]', $this->uniquenessRule($rules));
     }
 
     #[Test]
@@ -95,7 +96,8 @@ final class ValidationRuleBuildingTest extends AbstractTestCase
         $rules = $model->validation_rules_save_invoice()['invoice_number']['rules'];
 
         /* Assert: nothing of the id reaches the rule string, whatever shape it has */
-        self::assertSame('is_unique[ip_invoices.invoice_number]', $rules);
+        self::assertSame('is_unique[ip_invoices.invoice_number]', $this->uniquenessRule($rules));
+        self::assertStringNotContainsString('call_user_func', $rules);
     }
 
     #[Test]
@@ -126,6 +128,21 @@ final class ValidationRuleBuildingTest extends AbstractTestCase
             'integer followed by text'             => ['7abc'],
             'negative number'                      => ['-1'],
         ];
+    }
+
+    /**
+     * The is_unique[...] part of a rule string: the part an id reaches. A branch may put its own rules in front of it
+     * (xprmt adds a regex_match on the invoice number), so the whole string is not compared.
+     */
+    private function uniquenessRule(string $rules): string
+    {
+        foreach (explode('|', $rules) as $rule) {
+            if (str_starts_with($rule, 'is_unique[')) {
+                return $rule;
+            }
+        }
+
+        return '';
     }
 
     private function model(string $relative): object
