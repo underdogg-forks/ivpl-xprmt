@@ -17,6 +17,7 @@ use Tests\AbstractTestCase;
  */
 #[Group('security')]
 #[Group('payments')]
+#[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 final class PaypalCaptureStatusGapTest extends AbstractTestCase
 {
     /** @return array<string, array{0: string}> */

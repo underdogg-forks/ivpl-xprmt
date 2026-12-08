@@ -23,6 +23,28 @@ final class SessionInvalidationTest extends AbstractTestCase
     }
 
     #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
+    public function it_rejects_an_old_session_after_the_password_changes(): void
+    {
+        /* Arrange */
+        $userId = $this->seedAdmin();
+        $this->actingAsAdmin($userId);
+        $before = $this->get('/tax_rates');
+        $this->databaseUpdate('ip_users', [
+            'user_password'     => password_hash('NewPassword456!', PASSWORD_DEFAULT),
+            'user_auth_version' => 1,
+        ], ['user_id' => $userId]);
+
+        /* Act */
+        $response = $this->get('/tax_rates');
+
+        /* Assert: the same session worked until the password changed, then no longer does */
+        $this->assertResponseOk($before);
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
+        self::assertSame('', $response->body(), 'The protected page must not be rendered for a stale session.');
+    }
+
+    #[Test]
     public function it_rejects_an_old_session_when_only_the_password_hash_changes(): void
     {
         /* Arrange */
@@ -55,6 +77,7 @@ final class SessionInvalidationTest extends AbstractTestCase
         $userId          = $this->seedAdmin();
         $attackerSession = ['user_id' => (string) $userId, 'user_type' => '1', 'user_email' => 'admin@test.local', 'user_name' => 'Test Admin', 'user_company' => 'Test Co', 'user_language' => 'system'];
         $this->actingAsAdmin($userId);
+        $attackerSession['user_auth_version'] = $this->sessionData['user_auth_version'];
         $attackerSession['user_credential']   = $this->sessionData['user_credential'];
 
         /* Act: the account's own session changes the password through the real endpoint */
@@ -199,6 +222,25 @@ final class SessionInvalidationTest extends AbstractTestCase
         /* Assert */
         $this->assertResponseRedirectsToRoute($response, 'sessions/login');
         self::assertSame('', $response->body(), 'A session naming no account must not be authorised.');
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
+    public function it_rejects_a_session_when_only_the_auth_version_changed(): void
+    {
+        /* Arrange: the password hash (so the credential fingerprint) stays identical;
+         * only the auth version is bumped, as a forced "log out everywhere" would do. */
+        $userId = $this->seedAdmin();
+        $this->actingAsAdmin($userId);
+        $this->assertResponseOk($this->get('/tax_rates'));
+        $this->databaseUpdate('ip_users', ['user_auth_version' => 99], ['user_id' => $userId]);
+
+        /* Act */
+        $response = $this->get('/tax_rates');
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'sessions/login');
+        self::assertSame('', $response->body(), 'A stale auth version alone must end the session.');
     }
 
     #[Test]

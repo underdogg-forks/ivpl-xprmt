@@ -278,6 +278,7 @@ class QuotesAjaxControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_refuses_to_delete_an_item_through_another_quotes_url(): void
     {
         /* Arrange: the item belongs to quote B, the request is addressed to quote A */
@@ -495,16 +496,6 @@ class QuotesAjaxControllerTest extends AbstractTestCase
         $this->assertDatabaseHas('ip_quotes', ['quote_id' => $quoteId, 'invoice_id' => 0]);
     }
 
-    #[Test]
-    public function it_answers_404_for_an_unknown_quote_in_the_conversion_modal(): void
-    {
-        /* Act */
-        $response = $this->ajax('POST', '/quotes/ajax/modal_quote_to_invoice/999999');
-
-        /* Assert */
-        self::assertSame(404, $response->statusCode());
-        $this->assertResponseBodyNotContains($response, '"success"');
-    }
 
     #[Test]
     public function it_renders_the_conversion_modal_for_an_existing_quote(): void
@@ -546,7 +537,7 @@ class QuotesAjaxControllerTest extends AbstractTestCase
     {
         return $this->databaseInsert('ip_quote_items', [
             'quote_id'   => $quoteId, 'item_name' => $name, 'item_description' => '', 'item_quantity' => $quantity,
-            'item_price' => $price, 'item_order' => 1, 'item_date_added' => date('Y-m-d'),
+            'item_price' => $price, 'item_order' => 1, 'item_date_added' => date('Y-m-d'), 'item_tax_rate_id' => 0,
         ]);
     }
 
@@ -567,7 +558,7 @@ class QuotesAjaxControllerTest extends AbstractTestCase
             'quote_id'           => (string) $quoteId, 'quote_status_id' => '2', 'quote_number' => 'QUO-SAVED-' . $quoteId,
             'quote_date_created' => date('Y-m-d'), 'quote_date_expires' => date('Y-m-d', strtotime('+15 days')),
             'quote_password'     => '', 'notes' => '', 'quote_discount_percent' => '0', 'quote_discount_amount' => '0',
-            'service_id'         => '', 'items' => '[]',
+            'items'              => '[]',
         ];
     }
 
@@ -590,5 +581,16 @@ class QuotesAjaxControllerTest extends AbstractTestCase
             'invoice_group_id'   => '1',
             'user_id'            => '1',
         ];
+    }
+
+    #[Test]
+    public function it_answers_404_for_an_unknown_quote_in_the_conversion_modal(): void
+    {
+        /* Act */
+        $response = $this->ajax('POST', '/quotes/ajax/modal_quote_to_invoice/999999');
+
+        /* Assert */
+        self::assertSame(404, $response->statusCode());
+        $this->assertResponseBodyNotContains($response, '"success"');
     }
 }

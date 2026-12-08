@@ -5,6 +5,7 @@ namespace Tests\Feature\Core\Auth;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
+use Tests\Concerns\RecordsSmtpEnvelope;
 
 /**
  * Feature tests for the Sessions module.
@@ -17,10 +18,19 @@ use Tests\AbstractTestCase;
 #[Group('sessions')]
 class SessionsFeatureTest extends AbstractTestCase
 {
+    use RecordsSmtpEnvelope;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->actingAsGuest();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->stopSmtpRecorder();
+
+        parent::tearDown();
     }
 
     #[Test]
@@ -223,7 +233,7 @@ class SessionsFeatureTest extends AbstractTestCase
     {
         /* Arrange: logout is a POST (see LogoutCsrfTest for the CSRF-gate coverage) */
         $this->actingAsAdmin();
-        $control = $this->get('/supplier_invoices');
+        $control = $this->get('/tax_rates');
 
         /* Act */
         $response = $this->post('/sessions/logout');
@@ -232,6 +242,61 @@ class SessionsFeatureTest extends AbstractTestCase
         $this->assertResponseRedirectsToRoute($response, 'sessions/login');
         self::assertTrue($control->sessionActive(), 'Control: a normal authenticated request keeps its session open.');
         self::assertFalse($response->sessionActive(), 'Logout must destroy the session.');
+    }
+
+    #[Test]
+    public function it_mails_the_reset_link_to_the_stored_address_when_the_request_names_a_colliding_address(): void
+    {
+        /* Arrange: GHSA-wj5p-5jfj-vjxm. The users table compares emails accent-insensitively, so the ASCII spelling reaches the IDN account */
+        $this->startSmtpRecorder();
+        $ownerId = $this->seedResetUser('owner@b' . "\u{FC}" . 'cher.example', 1);
+        $otherId = $this->seedResetUser('other@company.test', 1);
+        self::assertSame(
+            1,
+            (int) $this->databaseSelect("SELECT COUNT(*) AS c FROM ip_users WHERE user_email = 'owner@bucher.example'")[0]['c'],
+            'The test database must compare the two spellings as equal, otherwise this test proves nothing.'
+        );
+
+        /* Act */
+        $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => 'owner@bucher.example']);
+
+        /* Assert: the link went to the owner's mailbox, never to the requested address; the token sits on the owner only */
+        self::assertSame(['owner@xn--bcher-kva.example'], $this->recordedEnvelope()['to'], 'The one mail goes to the stored address in its SMTP (punycode) form.');
+        self::assertSame(1, $this->usersWithResetToken());
+        self::assertNotSame('', (string) $this->databaseFetchOne('ip_users', ['user_id' => $ownerId])['user_passwordreset_token']);
+        self::assertSame('', (string) $this->databaseFetchOne('ip_users', ['user_id' => $otherId])['user_passwordreset_token']);
+    }
+
+    #[Test]
+    public function it_stores_a_reset_token_on_exactly_one_account_when_two_stored_addresses_compare_equal(): void
+    {
+        /* Arrange: ip_users.user_email has no unique index, so both spellings can be stored; the collation treats them as one */
+        $this->startSmtpRecorder();
+        $this->seedResetUser('owner@b' . "\u{FC}" . 'cher.example', 1);
+        $this->seedResetUser('owner@bucher.example', 1);
+
+        /* Act */
+        $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => 'owner@bucher.example']);
+
+        /* Assert: the one matched account holds the token and its own address got the one mail */
+        self::assertSame(1, $this->usersWithResetToken(), 'A token must be written to the matched account only.');
+        $holder = $this->databaseSelect("SELECT user_email FROM ip_users WHERE user_passwordreset_token IS NOT NULL AND user_passwordreset_token <> ''")[0]['user_email'];
+        self::assertSame([$holder === 'owner@bucher.example' ? $holder : 'owner@xn--bcher-kva.example'], $this->recordedEnvelope()['to']);
+    }
+
+    #[Test]
+    public function it_mails_the_reset_link_to_the_stored_address_when_the_request_differs_in_case(): void
+    {
+        /* Arrange: positive control, the owner's own request in a different case reaches the stored address */
+        $this->startSmtpRecorder();
+        $this->seedResetUser('owner@company.test', 1);
+
+        /* Act */
+        $this->post('/sessions/passwordreset', ['btn_reset' => '1', 'email' => 'OWNER@company.test']);
+
+        /* Assert */
+        self::assertSame(['owner@company.test'], $this->recordedEnvelope()['to']);
+        self::assertSame(1, $this->usersWithResetToken());
     }
 
     private function seedResetUser(string $email, int $active): int

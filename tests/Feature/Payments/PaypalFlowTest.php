@@ -13,6 +13,7 @@ use Tests\AbstractTestCase;
  * The first queued response always satisfies authorize(); later ones are
  * consumed in the order the controller calls createOrder()/captureOrder().
  */
+#[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 class PaypalFlowTest extends AbstractTestCase
 {
     // -------------------------------------------------------------------------

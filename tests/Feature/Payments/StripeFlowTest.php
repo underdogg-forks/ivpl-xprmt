@@ -14,6 +14,7 @@ use Tests\AbstractTestCase;
  * environment (see Stripe::useTestHttpClientIfConfigured()). Responses are consumed
  * in the order the controller calls the SDK.
  */
+#[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 class StripeFlowTest extends AbstractTestCase
 {
     // Matches ipconfig.php's ENCRYPTION_KEY for this test DB, so Crypt::decode()

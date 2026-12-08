@@ -14,6 +14,7 @@ use Tests\AbstractTestCase;
  */
 #[Group('feature')]
 #[Group('payments')]
+#[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 final class StripeCallbackMessagesTest extends AbstractTestCase
 {
     private const ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef';

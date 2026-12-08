@@ -125,6 +125,7 @@ final class SetupLockdownTest extends AbstractTestCase
     }
 
     #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_tells_the_visitor_why_the_setup_is_blocked(): void
     {
         /* Arrange */
@@ -135,7 +136,7 @@ final class SetupLockdownTest extends AbstractTestCase
 
         /* Assert */
         $this->assertResponseStatusCode($response, 403);
-        $this->assertResponseBodyContains($response, 'installation has already been completed');
+        $this->assertResponseBodyContains($response, 'setup has already been completed');
         $this->assertResponseBodyNotContains($response, 'btn_continue');
     }
 

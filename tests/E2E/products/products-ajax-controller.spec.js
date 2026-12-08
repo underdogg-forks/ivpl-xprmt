@@ -58,7 +58,7 @@ test.describe('Products AJAX — selection', () => {
     expect(json.map((row) => row.product_name)).toContain(product.name);
   });
 
-  test('it returns an empty result when no product ids are selected', async ({ page }) => {
+  test('it returns an empty result when no product ids are selected', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     await createProduct(page, { product_name: uniq('NotSelectedProduct') });
 

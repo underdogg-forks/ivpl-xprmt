@@ -13,6 +13,7 @@ use Tests\AbstractTestCase;
  */
 #[Group('feature')]
 #[Group('payments')]
+#[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 final class PaypalCaptureNotRecordedLogTest extends AbstractTestCase
 {
     private const MARKER = 'succeeded but was not recorded against invoice';

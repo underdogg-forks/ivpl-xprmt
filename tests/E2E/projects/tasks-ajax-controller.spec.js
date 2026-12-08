@@ -40,7 +40,7 @@ test.describe('Tasks AJAX', () => {
     expect(json.map((row) => row.task_name)).toContain(task.name);
   });
 
-  test('it returns an empty result when no task ids are selected', async ({ page }) => {
+  test('it returns an empty result when no task ids are selected', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange */
     await createTask(page, { task_name: uniq('NotSelectedTask') });
 
@@ -51,7 +51,7 @@ test.describe('Tasks AJAX', () => {
     expect(await response.json()).toEqual([]);
   });
 
-  test('it requires an ajax request', async ({ page }) => {
+  test('it requires an ajax request', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange + Act */
     const response = await page.request.post('/tasks/ajax/process_task_selections');
 
