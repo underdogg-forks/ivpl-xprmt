@@ -109,6 +109,7 @@ final class CsrfEnabledAjaxAndDeleteTest extends AbstractTestCase
     }
 
     #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_answers_an_empty_selection_with_an_empty_json_list_when_the_token_regenerates(): void
     {
         /* Arrange */

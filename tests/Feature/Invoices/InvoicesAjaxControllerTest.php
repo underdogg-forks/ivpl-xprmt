@@ -316,7 +316,6 @@ class InvoicesAjaxControllerTest extends AbstractTestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_refuses_to_delete_an_item_through_another_invoices_url(): void
     {
         /* Arrange: the item belongs to invoice B, the request is addressed to invoice A */

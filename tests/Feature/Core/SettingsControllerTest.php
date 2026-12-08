@@ -702,6 +702,7 @@ class SettingsControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_saves_settings_without_reading_logo_uploads_that_were_not_sent(): void
     {
         /* Arrange: a settings post without the invoice_logo and login_logo file inputs, as an API client or a test sends it */
