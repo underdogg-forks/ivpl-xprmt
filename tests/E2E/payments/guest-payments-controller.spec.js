@@ -6,7 +6,7 @@
 
 import { test, expect } from '../test.js';
 import { createClient, createInvoiceWithBalance, createPayment, createSecondaryUser, uniq } from '../support/fixtures.js';
-import { dbInsert } from '../support/db.js';
+import { dbExec, dbInsert } from '../support/db.js';
 import { loginAs } from '../support/auth.js';
 import { E2E_BASE_URL } from '../config.js';
 
@@ -73,6 +73,35 @@ test.describe('Guest payments — scoping', () => {
     /* Assert */
     expect(body).toContain(ownMarker);
     expect(body).not.toContain(otherMarker);
+    await context.close();
+  });
+
+  test('it does not list payments of a draft or cancelled invoice of the guests own client', async ({ page, browser }) => {
+    /* Arrange: three invoices of the guest's own client, each with a payment; then two of them go back to
+     * draft (1) and cancelled (5), statuses a guest is never shown */
+    const client = await createClient(page, { client_name: uniq('GuestClient') });
+    const sent = await createInvoiceWithBalance(page, '100.00', { client_id: client.id });
+    const draft = await createInvoiceWithBalance(page, '100.00', { client_id: client.id });
+    const cancelled = await createInvoiceWithBalance(page, '100.00', { client_id: client.id });
+    const sentMarker = uniq('sentpay');
+    const draftMarker = uniq('draftpay');
+    const cancelledMarker = uniq('cancelpay');
+    await createPayment(page, sent.id, { payment_amount: '11.00', payment_note: sentMarker });
+    await createPayment(page, draft.id, { payment_amount: '22.00', payment_note: draftMarker });
+    await createPayment(page, cancelled.id, { payment_amount: '33.00', payment_note: cancelledMarker });
+    dbExec(`UPDATE ip_invoices SET invoice_status_id = 2 WHERE invoice_id = ${sent.id}`);
+    dbExec(`UPDATE ip_invoices SET invoice_status_id = 1 WHERE invoice_id = ${draft.id}`);
+    dbExec(`UPDATE ip_invoices SET invoice_status_id = 5 WHERE invoice_id = ${cancelled.id}`);
+    const { context, page: guest } = await guestFor(page, browser, client.id);
+
+    /* Act */
+    await guest.goto('/guest/payments');
+    const table = guest.locator('table');
+
+    /* Assert: the sent invoice's payment is listed (positive control), the other two are not */
+    await expect(table).toContainText(sentMarker);
+    await expect(table).not.toContainText(draftMarker);
+    await expect(table).not.toContainText(cancelledMarker);
     await context.close();
   });
 
