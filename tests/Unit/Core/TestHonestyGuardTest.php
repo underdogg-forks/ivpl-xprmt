@@ -36,6 +36,16 @@ final class TestHonestyGuardTest extends TestCase
         $exitCode = 0;
         exec('git -C ' . escapeshellarg($root) . ' ls-files -- tests 2>/dev/null', $output, $exitCode);
 
+        // The ivpldock workspace container has no git: read the tests directory itself there.
+        if ($exitCode !== 0 || $output === []) {
+            $output = [];
+            $files  = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/tests', \FilesystemIterator::SKIP_DOTS));
+            foreach ($files as $file) {
+                $output[] = substr($file->getPathname(), strlen($root) + 1);
+            }
+            sort($output);
+        }
+
         $cases = [];
 
         foreach ($output as $relativePath) {
