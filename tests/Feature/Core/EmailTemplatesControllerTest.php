@@ -47,6 +47,21 @@ class EmailTemplatesControllerTest extends AbstractTestCase
         $this->assertResponseBodyContains($response, 'Quote Follow Up');
     }
 
+    #[Test]
+    public function it_declares_the_template_preview_iframe_with_an_empty_sandbox(): void
+    {
+        /* Arrange */
+
+        /* Act */
+        $response = $this->get('/email_templates/form');
+
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        self::assertSame(1, preg_match('/<iframe\s[^>]*id="email-template-preview"[^>]*>/', $response->body(), $iframe), 'The preview iframe must be on the page.');
+        self::assertMatchesRegularExpression('/\ssandbox=""/', $iframe[0], 'sandbox must be empty: the most restrictive value.');
+        self::assertStringNotContainsString('allow-', $iframe[0], 'No sandbox permission may be granted to a rendered template.');
+    }
+
     // -------------------------------------------------------------------------
     // Create — happy path
     // -------------------------------------------------------------------------
