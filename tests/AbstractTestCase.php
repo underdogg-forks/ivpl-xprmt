@@ -19,6 +19,16 @@ abstract class AbstractTestCase extends PhpUnitTestCase
 
     protected array $filesData = [];
 
+    /**
+     * The PDFs in uploads/archive when the test started, or null when setUp() did not run to the snapshot.
+     * tearDown() deletes only the PDFs that appeared since: a request that archives an invoice (generate_pdf,
+     * mailing, the archive listing) writes there, and a few hundred leaked files make /invoices/archive too
+     * big for the harness to read back.
+     *
+     * @var null|string[]
+     */
+    private ?array $archivedPdfsBefore = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -31,6 +41,18 @@ abstract class AbstractTestCase extends PhpUnitTestCase
         // one does (assertDatabaseMissing/assertDatabaseCount), leaked state
         // makes it fail nondeterministically depending on execution order.
         $this->setUpDatabase();
+        $this->archivedPdfsBefore = $this->archivedPdfs();
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->archivedPdfsBefore !== null) {
+            foreach (array_diff($this->archivedPdfs(), $this->archivedPdfsBefore) as $leaked) {
+                @unlink($leaked);
+            }
+        }
+
+        parent::tearDown();
     }
 
     protected function actingAsAdmin(int $userId = 1): void
@@ -229,16 +251,6 @@ abstract class AbstractTestCase extends PhpUnitTestCase
         self::assertSame(200, $response->statusCode());
     }
 
-    /**
-     * Assert that $needle is in the array $haystack (value membership check).
-     *
-     * @param array<mixed> $haystack
-     */
-    protected function assertIn(mixed $needle, array $haystack, string $message = ''): void
-    {
-        self::assertContains($needle, $haystack, $message);
-    }
-
     protected function assertResponseSuccessful(HttpResponse $response): void
     {
         self::assertGreaterThanOrEqual(200, $response->statusCode());
@@ -367,6 +379,14 @@ abstract class AbstractTestCase extends PhpUnitTestCase
         self::assertSame((string) file_get_contents($path), $response->body());
     }
 
+    /**
+     * @return string[] absolute paths of the PDFs in uploads/archive
+     */
+    private function archivedPdfs(): array
+    {
+        return glob(dirname(__DIR__) . '/uploads/archive/*.pdf') ?: [];
+    }
+
     private function bindSessionToStoredCredentials(int $userId): void
     {
         // User_Controller::revalidate_user_type() rejects any session lacking the stored
@@ -376,12 +396,10 @@ abstract class AbstractTestCase extends PhpUnitTestCase
             return;
         }
 
-        if ( ! function_exists('session_credential_fingerprint')) {
-            require_once dirname(__DIR__) . '/application/helpers/ip_security_helper.php';
-        }
-
+        // The application computes this with config_item('encryption_key'), which is env('ENCRYPTION_KEY');
+        // the parent process has no CI config loaded, so use the same source directly.
         $this->sessionData['user_auth_version'] = (int) ($user['user_auth_version'] ?? 0);
-        $this->sessionData['user_credential']   = session_credential_fingerprint((string) $user['user_password']);
+        $this->sessionData['user_credential']   = hash_hmac('sha256', (string) $user['user_password'], (string) env('ENCRYPTION_KEY'));
     }
 
     private function normalizeUri(string $uri): string

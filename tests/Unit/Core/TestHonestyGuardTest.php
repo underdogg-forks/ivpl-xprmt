@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
  * `assertTrue(function_exists('some_function'))` (or class_exists()/method_exists())
  * standing in for a real assertion on behavior. Checking that a dependency merely
  * exists can never fail for the reason the test's name claims, and it is exactly
- * what tests/Unit/Helpers/PdfSecurityTest.php::it_escapes_filename_in_pdf_footer
+ * what tests/Unit/Core/Helpers/MpdfHelperTest.php::it_escapes_filename_in_pdf_footer
  * did before being fixed to call the real escaping function and assert on its
  * output. A diff review can miss this because the surrounding comments often
  * still read as if the test does something real; this test reads every tracked
@@ -59,9 +59,9 @@ final class TestHonestyGuardTest extends TestCase
         }
 
         if ($cases === []) {
-            // git ls-files returned nothing (container without a git checkout, or git not on PATH).
-            // Return a sentinel so PHPUnit doesn't warn about an empty data provider; the test will skip.
-            return ['__no_git_checkout__' => [__FILE__]];
+            // No git on PATH (the ivpldock workspace container) or no checkout: one placeholder case, so the
+            // provider is valid and the test can report itself as incomplete.
+            return ['no git checkout' => ['']];
         }
 
         return $cases;
@@ -71,8 +71,8 @@ final class TestHonestyGuardTest extends TestCase
     #[DataProvider('trackedTestFiles')]
     public function it_has_no_existence_only_assertion_standing_in_for_real_behavior(string $path): void
     {
-        if ($path === __FILE__) {
-            $this->markTestSkipped('No git checkout — cannot scan tracked files.');
+        if ($path === '') {
+            self::markTestIncomplete('git ls-files returned nothing (no git on PATH or no checkout): the tracked test files were not scanned.');
         }
 
         $content = file_get_contents($path);

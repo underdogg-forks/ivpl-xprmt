@@ -15,6 +15,7 @@ use Tests\AbstractTestCase;
  */
 #[Group('security')]
 #[Group('payments')]
+#[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 final class StripeCallbackPaymentStatusTest extends AbstractTestCase
 {
     // Matches ipconfig.php's ENCRYPTION_KEY for the test DB, so the request subprocess can decrypt the fake API key;

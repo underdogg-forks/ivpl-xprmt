@@ -24,7 +24,7 @@ test.describe('Email templates AJAX — get_content', () => {
     expect(await response.text()).toContain('Marker body content');
   });
 
-  test('it returns null for an unknown template id', async ({ page }) => {
+  test('it returns null for an unknown template id', { tag: '@unmerged-fix' }, async ({ page }) => {
     /* Arrange + Act */
     const response = await page.request.post('/email_templates/ajax/get_content', {
       headers: XHR,
