@@ -36,7 +36,9 @@
   "exemptMethods": {
     "Invoices/InvoicesControllerTest.php::it_deletes_a_sent_invoice_when_global_invoice_deletion_is_enabled": "ENABLE_INVOICE_DELETION is an environment switch read per request in PHPUnit; the e2e servers are fixed at start and other specs rely on sent invoices being undeletable.",
     "Invoices/CronRecurControllerTest.php::it_claims_the_recurring_invoice_before_it_draws_a_number_from_the_invoice_group": "Asserts the order of two queries inside one request (claim before number draw): it needs a hook inside the request, not a browser.",
-    "Core/Users/UsersDeleteAuthorizationTest.php::it_ends_the_open_session_of_an_admin_who_was_deleted": "Needs one user's browser session to stay alive while another user logs in. In the e2e harness a successful login in a second client ends the first client's session (plain curl cannot reproduce it; cause not isolated), so the 'live before, dead after the delete' contrast cannot be set up."
+    "Core/Users/UsersDeleteAuthorizationTest.php::it_ends_the_open_session_of_an_admin_who_was_deleted": "Needs one user's browser session to stay alive while another user logs in. In the e2e harness a successful login in a second client ends the first client's session (plain curl cannot reproduce it; cause not isolated), so the 'live before, dead after the delete' contrast cannot be set up.",
+    "Core/EmailTemplatesControllerTest.php::it_declares_the_template_preview_iframe_with_an_empty_sandbox": "Asserts an attribute of the served markup (the iframe's sandbox value); a browser run exercises the preview's behaviour, not the attribute text.",
+    "Core/MailerControllerTest.php::it_declares_the_email_preview_iframe_with_an_empty_sandbox": "Asserts an attribute of the served markup (the iframe's sandbox value); a browser run exercises the preview's behaviour, not the attribute text."
   },
   "backlog": {
     "Clients/UserClientsControllerTest.php": [
