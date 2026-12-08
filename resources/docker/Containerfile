@@ -2,6 +2,8 @@ FROM composer:2 AS composer-build
 
 WORKDIR /app
 COPY composer.json composer.lock ./
+# composer.json lists application/libraries/gateways/ in its classmap: the autoloader dump needs the folder.
+COPY application/libraries/gateways ./application/libraries/gateways
 RUN composer install --no-dev --no-interaction --optimize-autoloader --no-progress --ignore-platform-reqs
 
 FROM node:22-slim AS asset-build
