@@ -105,6 +105,52 @@ class InvoicesControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_redirects_a_refused_delete_straight_to_the_invoice_list_with_the_reason(): void
+    {
+        /* Arrange */
+        $this->withEnvironment(['ENABLE_INVOICE_DELETION' => 'false']);
+        $invoiceId = $this->seedInvoice($this->seedClient(), ['invoice_status_id' => 2]);
+
+        /* Act */
+        $response = $this->post('/invoices/delete/' . $invoiceId, []);
+
+        /* Assert: one redirect to the list itself, so the flash message is still there when the list renders */
+        $this->assertResponseRedirectsToRoute($response, 'invoices/status/all');
+        self::assertStringStartsWith('Deleting invoices is forbidden.', (string) $response->sessionValue('alert_error'));
+        $this->assertDatabaseHas('ip_invoices', ['invoice_id' => $invoiceId, 'invoice_status_id' => 2]);
+    }
+
+    #[Test]
+    public function it_redirects_a_delete_straight_to_the_invoice_list(): void
+    {
+        /* Arrange */
+        $invoiceId = $this->seedInvoice($this->seedClient(), ['invoice_status_id' => 1]);
+
+        /* Act */
+        $response = $this->post('/invoices/delete/' . $invoiceId, []);
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'invoices/status/all');
+        $this->assertDatabaseMissing('ip_invoices', ['invoice_id' => $invoiceId]);
+    }
+
+    #[Test]
+    public function it_shows_a_flash_alert_on_the_invoice_list(): void
+    {
+        /* Arrange: a flash message set by the previous request, as a delete leaves it */
+        $this->sessionData['alert_error'] = 'Flash probe invoice 7Q';
+        $this->sessionData['__ci_vars']   = ['alert_error' => 'new'];
+
+        /* Act */
+        $response = $this->get('/invoices/status/all');
+
+        /* Assert */
+        $this->assertResponseOk($response);
+        $this->assertResponseBodyContains($response, 'alert-danger');
+        $this->assertResponseBodyContains($response, 'Flash probe invoice 7Q');
+    }
+
+    #[Test]
     public function it_refuses_to_delete_a_paid_invoice_while_deletion_is_disabled(): void
     {
         /* Arrange */
