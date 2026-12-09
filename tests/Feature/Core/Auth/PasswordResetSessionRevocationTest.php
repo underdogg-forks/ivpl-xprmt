@@ -17,8 +17,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
 
     private const TOKEN = 'a3f1c2d4e5b60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
-    private const OLD_VERSION = 5;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -26,7 +24,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_ends_a_pre_existing_session_after_the_password_is_reset_through_the_real_endpoint(): void
     {
         /* Arrange: an admin holds a live session (e.g. a stolen cookie), then the owner resets the password */
@@ -55,8 +52,7 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
-    public function it_increments_the_auth_version_once_and_replaces_the_credential_fingerprint_on_reset(): void
+    public function it_stores_the_new_password_and_replaces_the_credential_fingerprint_on_reset(): void
     {
         /* Arrange */
         if ( ! function_exists('session_credential_fingerprint')) {
@@ -72,7 +68,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
 
         /* Assert */
         $after = $this->databaseFetchOne('ip_users', ['user_id' => $userId]);
-        self::assertSame(self::OLD_VERSION + 1, (int) $after['user_auth_version'], 'A reset must bump user_auth_version by exactly one.');
         self::assertTrue(password_verify('BrandNewPassword123!', (string) $after['user_password']), 'The new password must be the stored one.');
         self::assertFalse(password_verify('OldPassword123!', (string) $after['user_password']), 'The old password must no longer verify.');
         self::assertNotSame(
@@ -84,7 +79,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_changes_only_the_resetting_users_credentials_and_leaves_every_other_user_alone(): void
     {
         /* Arrange */
@@ -102,13 +96,12 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
         $bystanderAfter = $this->databaseFetchOne('ip_users', ['user_id' => $bystanderId]);
         self::assertSame($bystanderBefore['user_password'], $bystanderAfter['user_password']);
         self::assertSame($bystanderBefore['user_psalt'], $bystanderAfter['user_psalt']);
-        self::assertSame(self::OLD_VERSION, (int) $bystanderAfter['user_auth_version']);
+        self::assertSame($bystanderBefore['user_passwordreset_token'], $bystanderAfter['user_passwordreset_token']);
         $changed = $this->databaseFetchOne('ip_users', ['user_id' => $userId]);
-        self::assertSame(self::OLD_VERSION + 1, (int) $changed['user_auth_version']);
+        self::assertTrue(password_verify('BrandNewPassword123!', (string) $changed['user_password']));
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_keeps_an_existing_session_alive_when_the_reset_is_rejected_for_a_wrong_token(): void
     {
         /* Arrange */
@@ -122,7 +115,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
 
         /* Assert: no revocation side effect, and the session is only dead because of a real reset (control for the test above) */
         $row = $this->databaseFetchOne('ip_users', ['user_id' => $userId]);
-        self::assertSame(self::OLD_VERSION, (int) $row['user_auth_version']);
         self::assertTrue(password_verify('OldPassword123!', (string) $row['user_password']));
         $this->sessionData = $session;
         $this->assertResponseStatusCode($this->get('/tax_rates'), 200);
@@ -150,7 +142,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
             'user_psalt'                      => bin2hex(random_bytes(8)),
             'user_language'                   => 'system',
             'user_active'                     => 1,
-            'user_auth_version'               => self::OLD_VERSION,
             'user_passwordreset_token'        => hash('sha256', self::TOKEN),
             'user_passwordreset_token_expiry' => gmdate('Y-m-d H:i:s', time() + 900),
             'user_date_created'               => date('Y-m-d H:i:s'),

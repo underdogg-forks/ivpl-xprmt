@@ -700,4 +700,22 @@ class SettingsControllerTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => $key, 'setting_value' => '']);
         $this->databaseUpdate('ip_settings', ['setting_value' => $value], ['setting_key' => $key]);
     }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
+    public function it_saves_settings_without_reading_logo_uploads_that_were_not_sent(): void
+    {
+        /* Arrange: a settings post without the invoice_logo and login_logo file inputs, as an API client or a test sends it */
+        $logFile = APPPATH . 'logs/log-' . date('Y-m-d') . '.php';
+        $offset  = is_file($logFile) ? (int) filesize($logFile) : 0;
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['cron_key' => 'abc123def456'], 'btn_submit' => '1']);
+
+        /* Assert: saved, and no "Undefined array key" warning for the uploads that do not exist */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        clearstatcache(true, $logFile);
+        $logged = is_file($logFile) ? (string) file_get_contents($logFile, false, null, $offset) : '';
+        self::assertStringNotContainsString('Undefined array key', $logged);
+    }
 }

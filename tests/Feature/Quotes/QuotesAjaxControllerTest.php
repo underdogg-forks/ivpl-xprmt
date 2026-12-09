@@ -278,7 +278,6 @@ class QuotesAjaxControllerTest extends AbstractTestCase
     }
 
     #[Test]
-    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
     public function it_refuses_to_delete_an_item_through_another_quotes_url(): void
     {
         /* Arrange: the item belongs to quote B, the request is addressed to quote A */
@@ -496,16 +495,6 @@ class QuotesAjaxControllerTest extends AbstractTestCase
         $this->assertDatabaseHas('ip_quotes', ['quote_id' => $quoteId, 'invoice_id' => 0]);
     }
 
-    #[Test]
-    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
-    public function it_reports_an_unknown_quote_in_the_conversion_modal(): void
-    {
-        /* Act */
-        $response = $this->ajax('POST', '/quotes/ajax/modal_quote_to_invoice/999999');
-
-        /* Assert */
-        self::assertSame(0, json_decode($response->body(), true)['success'] ?? null);
-    }
 
     #[Test]
     public function it_renders_the_conversion_modal_for_an_existing_quote(): void
@@ -591,5 +580,17 @@ class QuotesAjaxControllerTest extends AbstractTestCase
             'invoice_group_id'   => '1',
             'user_id'            => '1',
         ];
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\Group('unmerged-fix')]
+    public function it_answers_404_for_an_unknown_quote_in_the_conversion_modal(): void
+    {
+        /* Act */
+        $response = $this->ajax('POST', '/quotes/ajax/modal_quote_to_invoice/999999');
+
+        /* Assert */
+        self::assertSame(404, $response->statusCode());
+        $this->assertResponseBodyNotContains($response, '"success"');
     }
 }

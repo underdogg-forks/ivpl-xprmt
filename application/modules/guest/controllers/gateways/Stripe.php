@@ -29,6 +29,8 @@ class Stripe extends Base_Controller
         $this->load->model('invoices/mdl_invoices');
         $this->load->helper('file_security');
         $this->load->helper(['currency', 'stripe']);
+
+        $this->useTestHttpClientIfConfigured();
     }
 
     /**
@@ -41,6 +43,11 @@ class Stripe extends Base_Controller
      */
     public function create_checkout_session($invoice_url_key = null)
     {
+        // No new payment starts while online payments are switched off.
+        if ( ! online_payments_enabled()) {
+            show_404();
+        }
+
         // Require POST request to prevent CSRF attacks
         if ($this->input->method() !== 'post' || $invoice_url_key === null) {
             show_404();
@@ -88,6 +95,10 @@ class Stripe extends Base_Controller
      * card transaction has been completed or aborted
      * Handle exceptions Improved by @Matthias-Ab.
      *
+     *
+     * Not behind the online payments switch on purpose: the customer has already paid at Stripe when this is called,
+     * so refusing it would keep the money and lose the payment record. A session can only exist for a checkout that
+     * create_checkout_session() started, which the switch does refuse.
      *
      * @return void
      */
@@ -251,5 +262,24 @@ class Stripe extends Base_Controller
     protected function stripeClient(): StripeClient
     {
         return $this->stripe ??= new StripeClient($this->crypt->decode(get_setting('gateway_stripe_apiKey')));
+    }
+
+    /**
+     * In the testing environment only, replay a queue of canned HTTP responses instead of calling the real Stripe
+     * API. The queue is a JSON array of ['status' => int, 'body' => string] entries in the STRIPE_MOCK_RESPONSES
+     * environment variable, consumed in the order the Stripe SDK calls out.
+     */
+    private function useTestHttpClientIfConfigured(): void
+    {
+        if ((defined('ENVIRONMENT') ? ENVIRONMENT : '') !== 'testing' && ! defined('CI_TESTING')) {
+            return;
+        }
+
+        $fixture = getenv('STRIPE_MOCK_RESPONSES');
+        $queue   = $fixture === false || $fixture === '' ? null : json_decode($fixture, true);
+
+        if (is_array($queue) && class_exists(\Tests\Fakes\Payments\FakeStripeHttpClient::class)) {
+            \Stripe\ApiRequestor::setHttpClient(new \Tests\Fakes\Payments\FakeStripeHttpClient($queue));
+        }
     }
 }

@@ -51,4 +51,35 @@ class ThemeAssetStoredXssTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => $key, 'setting_value' => '']);
         $this->databaseUpdate('ip_settings', ['setting_value' => $value], ['setting_key' => $key]);
     }
+
+    #[Test]
+    public function it_accepts_an_installed_system_theme(): void
+    {
+        /* Arrange */
+        $this->actingAsAdmin();
+        $this->setSettingDirectly('system_theme', 'invoiceplane');
+
+        /* Act */
+        $this->post('/settings', ['settings' => ['system_theme' => 'invoiceplane_blue'], 'btn_submit' => '1']);
+
+        /* Assert: positive control, the allowlist does not block legitimate themes */
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'system_theme', 'setting_value' => 'invoiceplane_blue']);
+    }
+
+    #[Test]
+    public function it_refuses_a_system_theme_outside_the_installed_themes_and_saves_none_of_the_batch(): void
+    {
+        /* Arrange: the POST-time allowlist, independent of the view-layer escaping above */
+        $this->actingAsAdmin();
+        $this->setSettingDirectly('system_theme', 'invoiceplane_blue');
+        $this->setSettingDirectly('cron_key', 'original-cron-key');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['system_theme' => 'x" onerror="alert(1)" x="', 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert: rejected before the batch write, so the harmless sibling field is not persisted either */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'system_theme', 'setting_value' => 'invoiceplane_blue']);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
 }
