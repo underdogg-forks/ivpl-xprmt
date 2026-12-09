@@ -22,6 +22,9 @@ class SettingsControllerTest extends AbstractTestCase
 {
     use PerformsCsrfProtectedRequests;
 
+    /** The ALTER TABLE of a precision change is not rolled back with the test's transaction. */
+    private bool $taxRatePrecisionTouched = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -30,6 +33,14 @@ class SettingsControllerTest extends AbstractTestCase
             'SETUP_COMPLETED' => 'true',
             'DISABLE_SETUP'   => 'true',
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->taxRatePrecisionTouched) {
+            $this->setTaxRateColumnScale(2);
+        }
+        parent::tearDown();
     }
 
     /** @return array<string, array{0: string, 1: string}> */
@@ -508,6 +519,78 @@ class SettingsControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_refuses_the_batch_before_changing_the_tax_rate_precision(): void
+    {
+        /* Arrange: a valid precision change submitted together with an invalid currency symbol */
+        $this->taxRatePrecisionTouched = true;
+        $this->setTaxRateColumnScale(2);
+        $this->setSetting('tax_rate_decimal_places', '2');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['tax_rate_decimal_places' => '3', 'currency_symbol' => 'ABCDE'], 'btn_submit' => '1']);
+
+        /* Assert: the refusal leaves the precision setting and the column exactly as they were */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'tax_rate_decimal_places', 'setting_value' => '2']);
+        $column = $this->databaseSelect("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ip_tax_rates' AND COLUMN_NAME = 'tax_rate_percent'");
+        self::assertSame('decimal(5,2)', strtolower((string) $column[0]['column_type']));
+    }
+
+    #[Test]
+    public function it_still_changes_the_tax_rate_precision_when_the_whole_batch_is_valid(): void
+    {
+        /* Arrange */
+        $this->taxRatePrecisionTouched = true;
+        $this->setTaxRateColumnScale(2);
+        $this->setSetting('tax_rate_decimal_places', '2');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['tax_rate_decimal_places' => '3', 'currency_symbol' => '$'], 'btn_submit' => '1']);
+
+        /* Assert: positive control, so the test above cannot pass because the handler never runs */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'tax_rate_decimal_places', 'setting_value' => '3']);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'currency_symbol', 'setting_value' => '$']);
+        $column = $this->databaseSelect("SELECT COLUMN_TYPE AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ip_tax_rates' AND COLUMN_NAME = 'tax_rate_percent'");
+        self::assertSame('decimal(5,3)', strtolower((string) $column[0]['column_type']));
+    }
+
+    #[Test]
+    public function it_refuses_a_thousands_separator_that_overrides_the_preset_into_a_clash(): void
+    {
+        /* Arrange: stored separators are distinct; the European preset sets the decimal point to a comma */
+        $this->setSetting('cron_key', 'original-cron-key');
+        $this->setSetting('decimal_point', '.');
+        $this->setSetting('thousands_separator', ',');
+
+        /* Act: the preset first, then a thousands separator that the save loop applies after it */
+        $response = $this->post('/settings', ['settings' => ['number_format' => 'number_format_european', 'thousands_separator' => ',', 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert: the effective pair would be ',' and ',', so nothing of the batch is saved */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'decimal_point', 'setting_value' => '.']);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'thousands_separator', 'setting_value' => ',']);
+    }
+
+    #[Test]
+    public function it_accepts_clashing_separators_that_a_later_preset_replaces(): void
+    {
+        /* Arrange */
+        $this->setSetting('decimal_point', '.');
+        $this->setSetting('thousands_separator', ',');
+
+        /* Act: both separators submitted as a comma, then the preset, which the save loop applies last */
+        $response = $this->post('/settings', ['settings' => ['decimal_point' => ',', 'thousands_separator' => ',', 'number_format' => 'number_format_european'], 'btn_submit' => '1']);
+
+        /* Assert: the pair that is saved is the preset's own, which is valid */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'decimal_point', 'setting_value' => ',']);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'thousands_separator', 'setting_value' => '.']);
+        self::assertNull($response->sessionValue('alert_error'));
+    }
+
+    #[Test]
     public function it_persists_a_system_theme_whose_directory_name_is_purely_numeric(): void
     {
         /*
@@ -690,6 +773,11 @@ class SettingsControllerTest extends AbstractTestCase
             self::assertLessThan($formClose, $at, 'The button must sit inside the settings form, which carries the CSRF field.');
         }
         self::assertDoesNotMatchRegularExpression('#<form method="post" action="[^"]*settings/remove_logo#', $body, 'A nested form is dropped by browsers.');
+    }
+
+    private function setTaxRateColumnScale(int $scale): void
+    {
+        $this->databaseRunScript(sprintf('ALTER TABLE `ip_tax_rates` CHANGE `tax_rate_percent` `tax_rate_percent` DECIMAL(5, %d) NOT NULL', $scale));
     }
 
     private function setSetting(string $key, string $value): void

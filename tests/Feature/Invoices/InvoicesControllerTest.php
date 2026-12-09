@@ -151,6 +151,23 @@ class InvoicesControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_escapes_user_text_in_a_flash_alert_but_keeps_its_line_breaks(): void
+    {
+        /* Arrange: a flash message that carries markup typed by a user next to the <br> the mailer puts between its errors */
+        $this->sessionData['alert_error'] = 'Invalid address: <script>alert(1)</script>"x<br>second line';
+        $this->sessionData['__ci_vars']   = ['alert_error' => 'new'];
+
+        /* Act */
+        $response = $this->get('/invoices/status/all');
+
+        /* Assert */
+        $this->assertResponseOk($response);
+        $this->assertResponseBodyNotContains($response, '<script>alert(1)</script>');
+        $this->assertResponseBodyContains($response, 'Invalid address: &lt;script&gt;alert(1)&lt;/script&gt;');
+        $this->assertResponseBodyContains($response, 'x<br>second line');
+    }
+
+    #[Test]
     public function it_refuses_to_delete_a_paid_invoice_while_deletion_is_disabled(): void
     {
         /* Arrange */
