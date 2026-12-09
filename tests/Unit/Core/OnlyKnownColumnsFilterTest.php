@@ -119,6 +119,54 @@ final class OnlyKnownColumnsFilterTest extends AbstractTestCase
         $this->invoke($model, (object) ['not_a_column) VALUES (1)-- -' => 'x']);
     }
 
+    #[Test]
+    public function it_reads_the_columns_of_a_table_once_however_many_items_are_saved(): void
+    {
+        /* Arrange: an invoice with many items saves each one through this filter */
+        $model                      = $this->itemsModel();
+        $this->ci->db->save_queries = true;
+        $this->ci->db->queries      = [];
+
+        /* Act */
+        foreach (range(1, 5) as $item) {
+            $this->invoke($model, (object) ['invoice_id' => $item, 'item_name' => 'Widget']);
+        }
+
+        /* Assert: one SHOW COLUMNS, not five */
+        $lookups = array_filter($this->ci->db->queries, static fn (string $sql): bool => stripos($sql, 'SHOW COLUMNS') !== false);
+        self::assertCount(1, $lookups);
+    }
+
+    #[Test]
+    public function it_keeps_the_columns_of_the_invoice_items_and_the_quote_items_apart(): void
+    {
+        /* Arrange: both models extend the same base, so a cache that is not keyed by table would mix them up */
+        $invoiceItems = $this->itemsModel();
+        $quoteItems   = $this->ciModel('quotes/models/Mdl_quote_items');
+
+        /* Act: the invoice items model fills its cache first */
+        $this->invoke($invoiceItems, (object) ['invoice_id' => 1, 'item_name' => 'Widget']);
+        $filtered = $this->invoke($quoteItems, (object) ['quote_id' => 1, 'invoice_id' => 9, 'item_name' => 'Widget']);
+
+        /* Assert */
+        self::assertSame(['quote_id' => 1, 'item_name' => 'Widget'], (array) $filtered);
+    }
+
+    #[Test]
+    public function it_does_not_reuse_the_columns_of_the_table_a_model_pointed_at_before(): void
+    {
+        /* Arrange: one model object, filled for the invoice items table */
+        $model = $this->itemsModel();
+        $this->invoke($model, (object) ['invoice_id' => 1, 'item_name' => 'Widget']);
+
+        /* Act: the same object now works on the quote items table */
+        $model->table = 'ip_quote_items';
+        $filtered     = $this->invoke($model, (object) ['quote_id' => 1, 'invoice_id' => 9, 'item_name' => 'Widget']);
+
+        /* Assert: the cached invoice columns would drop quote_id and keep invoice_id */
+        self::assertSame(['quote_id' => 1, 'item_name' => 'Widget'], (array) $filtered);
+    }
+
     private function itemsModel(): object
     {
         $this->bootCodeIgniter();

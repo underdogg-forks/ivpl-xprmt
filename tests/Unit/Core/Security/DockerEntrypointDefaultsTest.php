@@ -47,6 +47,39 @@ final class DockerEntrypointDefaultsTest extends TestCase
         ];
     }
 
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function cookieSecureValues(): array
+    {
+        return [
+            'explicit true'  => ['true', 'true'],
+            'explicit false' => ['false', 'false'],
+            'empty'          => ['', 'true'],
+        ];
+    }
+
+    #[Test]
+    public function it_issues_secure_cookies_when_the_variable_is_not_set(): void
+    {
+        /* Act: the application's own default for a missing COOKIE_SECURE is true (config.php), so a container must write it */
+        $config = $this->generateConfig([]);
+
+        /* Assert */
+        self::assertSame('true', $config['COOKIE_SECURE'] ?? null);
+    }
+
+    #[Test]
+    #[DataProvider('cookieSecureValues')]
+    public function it_lets_an_operator_serving_plain_http_switch_the_secure_cookie_off(string $given, string $written): void
+    {
+        /* Act: the generated file is replaced on every start, so this variable is the only override that survives a restart */
+        $config = $this->generateConfig(['COOKIE_SECURE' => $given]);
+
+        /* Assert */
+        self::assertSame($written, $config['COOKIE_SECURE'] ?? null);
+    }
+
     #[Test]
     public function it_destroys_the_old_session_on_id_rotation_when_the_variable_is_not_set(): void
     {
@@ -114,7 +147,7 @@ final class DockerEntrypointDefaultsTest extends TestCase
         $config = $this->generateConfig([]);
 
         /* Assert */
-        foreach (['SESS_REGENERATE_DESTROY', 'SESS_MATCH_IP', 'ENABLE_X_CONTENT_TYPE_OPTIONS', 'X_FRAME_OPTIONS'] as $name) {
+        foreach (['COOKIE_SECURE', 'SESS_REGENERATE_DESTROY', 'SESS_MATCH_IP', 'ENABLE_X_CONTENT_TYPE_OPTIONS', 'X_FRAME_OPTIONS'] as $name) {
             self::assertArrayHasKey($name, $example, $name . ' is missing from ipconfig.php.example.');
             self::assertSame($example[$name], $config[$name] ?? null, $name . ' differs between a container and a manual installation.');
         }
