@@ -49,7 +49,11 @@ async function enablePayPal(clientId = 'e2e-client-id') {
   }
 }
 
-test.describe('PayPal buttons on the guest payment page', () => {
+test.describe('PayPal buttons on the guest payment page, with browser errors that are expected', () => {
+  // The order call ends in a gateway error (PayPal is not reachable from here) and a blocked
+  // PayPal script is a failed request: both reach the console, which the page fixture treats as a failure.
+  test.use({ allowBrowserErrors: true });
+
   test('it posts the order request with the csrf token when the button is clicked', async ({ page }) => {
     /* Arrange */
     const invoice = await createPayableGuestInvoice(page);
@@ -65,7 +69,10 @@ test.describe('PayPal buttons on the guest payment page', () => {
     /* Assert: the shape the endpoint demands */
     expect(request.method()).toBe('POST');
     expect(request.url()).toContain(`/paypal_create_order/${invoice.key}`);
-    expect(request.postData() ?? '').toMatch(/(^|&)_ip_csrf=[^&]+/);
+    // This server runs with CSRF_PROTECTION=false, so the page's pair is empty and nothing is expected on the
+    // wire; the enforced case is covered by PaypalGuestButtonsTest.php and tests/js/paypal-guest-requests.test.js.
+    const csrf = await page.evaluate(() => ({ name: window.PayPalConfig.csrfTokenName, value: window.PayPalConfig.csrfTokenValue }));
+    expect(request.postData() ?? '').toBe(csrf.value ? new URLSearchParams({ [csrf.name]: csrf.value }).toString() : '');
 
     /* Assert: it got past the method and CSRF guards to the controller (not 404 / 403) */
     const response = await request.response();
@@ -86,6 +93,9 @@ test.describe('PayPal buttons on the guest payment page', () => {
     await expect(page.locator('#paypal-buttons .alert-danger')).not.toHaveText('');
   });
 
+});
+
+test.describe('PayPal buttons on the guest payment page, with no PayPal script requested', () => {
   test('it explains an empty client id without asking PayPal for a script', async ({ page }) => {
     /* Arrange: the shape of an install upgraded from the old PayPal settings */
     const invoice = await createPayableGuestInvoice(page);
