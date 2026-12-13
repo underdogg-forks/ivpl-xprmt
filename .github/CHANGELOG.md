@@ -35,6 +35,8 @@ Thanks to [@hariprakash6969-create](https://github.com/hariprakash6969-create),
 [@krishnan-tech](https://github.com/krishnan-tech) for responsibly disclosing the issues resolved or
 in progress in this release.
 
+Thanks to [@myepuell](https://github.com/myepuell) for the report that a fresh install on MySQL 8 still stopped at `043_1.7.2.sql` (#1896), with the reproduction for both `ENABLE_DEBUG` settings and the proof that `stricton` does not help.
+
 ### Security Vulnerability Summary
 
 | Vulnerability | Severity | Security Advisory (GHSA) | Reported By | Fixed In |
@@ -263,6 +265,8 @@ in progress in this release.
 - **"Remove logo" works again (follow-up to [GHSA-qx8h-35wf-cgqf](https://github.com/InvoicePlane/InvoicePlane/security/advisories/GHSA-qx8h-35wf-cgqf)):** the POST buttons were wrapped in their own form inside the settings form; browsers drop a nested form, so the click saved the settings and the logo stayed. The buttons now post the enclosing form to `remove_logo` with `formaction`. Thanks to [@mattmumford-git](https://github.com/mattmumford-git) for responsible disclosure. ([GHSA-qx8h-35wf-cgqf](https://github.com/InvoicePlane/InvoicePlane/security/advisories/GHSA-qx8h-35wf-cgqf), [#1792](https://github.com/InvoicePlane/InvoicePlane/pull/1792))
 
 ---
+
+- **Setup no longer gets stuck on a failing migration statement when `ENABLE_DEBUG=true`:** the migration runner (`Mdl_Setup`) switched CodeIgniter's `db_debug` to the value of `ENABLE_DEBUG` before every statement. With `ENABLE_DEBUG=true`, the first failing statement ended the request with a database error page before the file was recorded in `ip_versions`, so every retry stopped at the same statement and the later migrations never ran. A fresh install on MySQL 8 hit this at `043_1.7.2.sql`, whose comparison with `'0000-00-00'` MySQL 8's default `sql_mode` rejects (error 1525). The runner now keeps `db_debug` off while it applies the SQL files and restores the previous setting afterwards: a failing statement is collected, listed on the setup page and recorded, as it already was with `ENABLE_DEBUG=false`, and setup carries on. On MySQL 8 the `043_1.7.2.sql` error is therefore still listed once; it is harmless, because `044_1.7.3.sql` runs the same cleanup in a form MySQL 8 accepts. The `sql_mode` and the released `043_1.7.2.sql` are unchanged. Reported by [@myepuell](https://github.com/myepuell). [#1896](https://github.com/InvoicePlane/InvoicePlane/issues/1896)
 
 ## [1.7.3] - 2026-08-29
 
