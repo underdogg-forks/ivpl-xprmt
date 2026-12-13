@@ -1,7 +1,7 @@
 /**
  * Browser coverage for the Stripe guest gateway flow
  * (/guest/gateways/stripe/*) on application/modules/stripe/.
- * Mirrors tests/Feature/Payments/StripeFlowTest.php.
+ * Mirrors tests/Feature/Payments/StripeControllerTest.php.
  *
  * Same split as paypal-flow.spec.js: the guard clauses run before any Stripe
  * call and are exercised here; the tests that assert on Stripe's response
@@ -63,8 +63,8 @@ test.describe('Stripe — frontend checkout submission', () => {
      * Playwright can't stub the server-side Stripe call — threw building the
      * checkout session, which CI3's error handler reports as a 500. */
     expect([200, 302, 303, 307, 500]).toContain(response.status());
-    /* Response validation (session ID, URL, amount, currency) stays in StripeFlowTest.php */
+    /* Response validation (session ID, URL, amount, currency) stays in StripeControllerTest.php */
   });
 });
 
-/* Gateway response tests (Stripe API validation) are covered by tests/Feature/Payments/StripeFlowTest.php */
+/* Gateway response tests (Stripe API validation) are covered by tests/Feature/Payments/StripeControllerTest.php */
