@@ -27,6 +27,27 @@ class InvoicesAjaxControllerTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'invoices_due_after', 'setting_value' => '30']);
     }
 
+    /** @return array<string, array{string}> */
+    public static function markupInvoiceNumbers(): array
+    {
+        return [
+            'script element'       => ['INV<script>alert(1)</script>'],
+            'event handler on img' => ['INV<img src=x onerror=alert(1)>'],
+            'plain tag'            => ['INV<b>1</b>'],
+            'iframe'               => ['INV<iframe src=//x></iframe>'],
+        ];
+    }
+
+    /** @return array<string, array{string}> */
+    public static function punctuatedInvoiceNumbers(): array
+    {
+        return [
+            'percent escape lookalike'   => ['INV%2026-001'],
+            'hash, parentheses, slash'   => ['INV-#(12)/A'],
+            'ampersand entity lookalike' => ['R&amp;D-7'],
+        ];
+    }
+
     #[Test]
     public function it_creates_an_invoice_with_all_required_fields(): void
     {
@@ -215,6 +236,46 @@ class InvoicesAjaxControllerTest extends AbstractTestCase
         $json = json_decode($response->body(), true);
         self::assertSame(0, $json['success'] ?? null);
         $this->assertDatabaseHas('ip_invoices', ['invoice_id' => $invoiceId, 'invoice_number' => 'SAVE-REQ-004']);
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('markupInvoiceNumbers')]
+    public function it_rejects_an_invoice_number_with_markup_instead_of_storing_a_cleaned_copy(string $invoiceNumber): void
+    {
+        /* Arrange: the global input filter must not rewrite the number before the save check sees it */
+        $clientId                  = $this->seedClient();
+        $invoiceId                 = $this->seedInvoice($clientId, ['invoice_number' => 'SAVE-MARKUP-001']);
+        $payload                   = $this->validSavePayload($invoiceId);
+        $payload['invoice_number'] = $invoiceNumber;
+
+        /* Act */
+        $response = $this->ajax('POST', '/invoices/ajax/save', $payload);
+
+        /* Assert */
+        $json = json_decode($response->body(), true);
+        self::assertSame(0, $json['success'] ?? null, 'Body: ' . substr($response->body(), 0, 300));
+        self::assertNotSame('', trim(strip_tags((string) ($json['validation_errors']['invoice_number'] ?? ''))), 'The refusal must name the invoice number.');
+        self::assertStringNotContainsString($invoiceNumber, $response->body());
+        $this->assertDatabaseHas('ip_invoices', ['invoice_id' => $invoiceId, 'invoice_number' => 'SAVE-MARKUP-001']);
+        $this->assertDatabaseCount('ip_invoices', 1);
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('punctuatedInvoiceNumbers')]
+    public function it_stores_a_punctuated_invoice_number_exactly_as_posted(string $invoiceNumber): void
+    {
+        /* Arrange: group formats are free text; the number must not be decoded or rewritten on the way in */
+        $clientId                  = $this->seedClient();
+        $invoiceId                 = $this->seedInvoice($clientId, ['invoice_number' => 'SAVE-PUNCT-001']);
+        $payload                   = $this->validSavePayload($invoiceId);
+        $payload['invoice_number'] = $invoiceNumber;
+
+        /* Act */
+        $response = $this->ajax('POST', '/invoices/ajax/save', $payload);
+
+        /* Assert */
+        self::assertSame(1, json_decode($response->body(), true)['success'] ?? null, 'Body: ' . substr($response->body(), 0, 300));
+        self::assertSame($invoiceNumber, $this->databaseFetchOne('ip_invoices', ['invoice_id' => $invoiceId])['invoice_number']);
     }
 
     // -------------------------------------------------------------------------
