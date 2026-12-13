@@ -40,7 +40,9 @@
     "Core/CustomValuesControllerTest.php::it_still_deletes_an_unused_value_in_the_production_environment_when_the_database_is_healthy": "Positive control of the rejected-query test: runs the delete in the production environment (db_debug off); the Playwright suite runs in the testing environment.",
     "Core/FilterAjaxControllerTest.php::it_filters_custom_values_by_value_text_under_only_full_group_by": "Switches the database server's global sql_mode to MySQL 8's default (ONLY_FULL_GROUP_BY) for the request and restores it; the Playwright suite shares that server.",
     "Core/FilterAjaxControllerTest.php::it_lists_every_custom_values_field_under_only_full_group_by_when_the_filter_box_is_empty": "Switches the database server's global sql_mode to MySQL 8's default (ONLY_FULL_GROUP_BY) for the request and restores it; the Playwright suite shares that server.",
-    "Core/ReportsControllerTest.php::it_does_not_embed_a_local_file_named_in_a_client_vat_id_in_the_sales_by_year_report": "Writes a probe image to the server's disk and looks for it in the raw PDF bytes; it needs the server's filesystem, not a browser."
+    "Core/ReportsControllerTest.php::it_does_not_embed_a_local_file_named_in_a_client_vat_id_in_the_sales_by_year_report": "Writes a probe image to the server's disk and looks for it in the raw PDF bytes; it needs the server's filesystem, not a browser.",
+    "Core/EmailTemplatesControllerTest.php::it_declares_the_template_preview_iframe_with_an_empty_sandbox": "Asserts an attribute of the served markup (the iframe's sandbox value); a browser run exercises the preview's behaviour, not the attribute text.",
+    "Core/MailerControllerTest.php::it_declares_the_email_preview_iframe_with_an_empty_sandbox": "Asserts an attribute of the served markup (the iframe's sandbox value); a browser run exercises the preview's behaviour, not the attribute text."
   },
   "backlog": {
     "Clients/UserClientsControllerTest.php": [
