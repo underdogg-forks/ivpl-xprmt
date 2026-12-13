@@ -3,6 +3,13 @@
 namespace Tests\Feature\Payments;
 
 use Cryptor;
+use PhpParser\Node;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\If_;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -38,6 +45,28 @@ class StripeControllerTest extends AbstractTestCase
         $this->captureFiles = [];
 
         parent::tearDown();
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function notPaidStatuses(): array
+    {
+        return [
+            'unpaid'              => ['unpaid'],
+            'no_payment_required' => ['no_payment_required'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function missingSegmentEndpoints(): array
+    {
+        return [
+            'stripe create_checkout_session' => ['POST', '/guest/gateways/stripe/create_checkout_session'],
+            'stripe callback'                => ['GET', '/guest/gateways/stripe/callback'],
+        ];
     }
 
     #[Test]
@@ -933,8 +962,6 @@ class StripeControllerTest extends AbstractTestCase
     #[Group('feature')]
     #[Group('security')]
     #[Group('payments')]
-    #[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
-
     #[Test]
     public function it_does_not_need_a_stripe_api_key_to_reject_a_bad_request(): void
     {
@@ -1089,17 +1116,6 @@ class StripeControllerTest extends AbstractTestCase
         /* Assert */
         self::assertSame('Payment failed<br>Payment was not completed. Stripe session status: unpaid', $response->sessionValue('alert_info'));
         self::assertSame(0, $this->databaseCount('ip_payments', ['payment_external_id' => 'pi_unpaid']));
-    }
-
-    /**
-     * @return array<string, array{0: string}>
-     */
-    public static function notPaidStatuses(): array
-    {
-        return [
-            'unpaid'              => ['unpaid'],
-            'no_payment_required' => ['no_payment_required'],
-        ];
     }
 
     /*
@@ -1327,17 +1343,6 @@ class StripeControllerTest extends AbstractTestCase
         $this->assertTrue(true, 'Exception handling tested via integration tests');
     }
 
-    /**
-     * @return array<string, array{0: string, 1: string}>
-     */
-    public static function missingSegmentEndpoints(): array
-    {
-        return [
-            'stripe create_checkout_session' => ['POST', '/guest/gateways/stripe/create_checkout_session'],
-            'stripe callback'                => ['GET', '/guest/gateways/stripe/callback'],
-        ];
-    }
-
     /*
      * GHSA-r382-4chp-xj3p: a request to a guest gateway endpoint without its URL segment (invoice key, order id or Checkout
      * Session id) must answer 404 before anything is processed. CodeIgniter passes a method exactly the segments in the URL,
@@ -1359,6 +1364,89 @@ class StripeControllerTest extends AbstractTestCase
 
         /* Assert */
         self::assertSame(404, $response->statusCode(), 'Body: ' . substr($response->body(), 0, 300));
+    }
+
+    /*
+     * GHSA-r382-4chp-xj3p: these need no Stripe mock, so they also run on ivpl/testing (which tests develop as it is).
+     * With no API key configured, a request that slipped past a guard fails on building the Stripe client (a 500)
+     * instead of reaching Stripe, so a missing guard is visible without any network call.
+     */
+    #[Test]
+    #[Group('feature')]
+    #[Group('security')]
+    #[Group('payments')]
+    public function it_refuses_a_non_post_checkout_request_for_a_payable_invoice_before_building_a_stripe_client(): void
+    {
+        /* Arrange */
+        $invoiceId = $this->seedPayableInvoice();
+        $urlKey    = $this->urlKeyOf($invoiceId);
+        $this->databaseDelete('ip_settings', ['setting_key' => 'gateway_stripe_apiKey']);
+        $merchantBefore = $this->databaseCount('ip_merchant_responses');
+        $paymentsBefore = $this->databaseCount('ip_payments');
+
+        /* Act */
+        $get  = $this->get('/guest/gateways/stripe/create_checkout_session/' . $urlKey);
+        $head = $this->request('HEAD', '/guest/gateways/stripe/create_checkout_session/' . $urlKey);
+
+        /* Assert: refused by the method check, for an invoice that would otherwise be payable */
+        self::assertSame(404, $get->statusCode(), 'Body: ' . substr($get->body(), 0, 300));
+        self::assertSame(404, $head->statusCode());
+        self::assertNull($get->sessionValue('alert_error'));
+        self::assertSame($merchantBefore, $this->databaseCount('ip_merchant_responses'));
+        self::assertSame($paymentsBefore, $this->databaseCount('ip_payments'));
+        self::assertSame('50.00', $this->databaseFetchOne('ip_invoice_amounts', ['invoice_id' => $invoiceId])['invoice_balance']);
+    }
+
+    #[Test]
+    #[Group('feature')]
+    #[Group('payments')]
+    public function it_runs_its_guards_without_a_stripe_api_key_and_redirects_a_paid_invoice(): void
+    {
+        /* Arrange: positive control for the test above, the controller itself is built without a key */
+        $invoiceId = $this->seedPayableInvoice([], ['invoice_balance' => '0.00']);
+        $urlKey    = $this->urlKeyOf($invoiceId);
+        $this->databaseDelete('ip_settings', ['setting_key' => 'gateway_stripe_apiKey']);
+
+        /* Act */
+        $response = $this->post('/guest/gateways/stripe/create_checkout_session/' . $urlKey);
+
+        /* Assert: the POST passes the method check and stops at the balance guard, never at a 500 */
+        $this->assertResponseRedirectsToRoute($response, 'guest/view/invoice/' . $urlKey);
+        self::assertSame(0, $this->databaseCount('ip_merchant_responses', ['invoice_id' => $invoiceId]));
+    }
+
+    /*
+     * A malformed checkout session id and a Stripe failure end in the same redirect and message, so a request cannot
+     * tell whether the id was refused locally or only after a Stripe API call. The order is asserted on the syntax tree.
+     */
+    #[Test]
+    #[Group('security')]
+    public function it_checks_the_checkout_session_id_format_before_it_builds_the_stripe_client(): void
+    {
+        /* Arrange */
+        $finder = new NodeFinder();
+        $code   = (string) file_get_contents(ROOT_PATH . '/application/modules/guest/controllers/gateways/Stripe.php');
+        $ast    = (new ParserFactory())->createForHostVersion()->parse($code) ?? [];
+        $method = $finder->findFirst($ast, static fn (Node $n): bool => $n instanceof ClassMethod && $n->name->toString() === 'callback');
+        self::assertInstanceOf(ClassMethod::class, $method);
+        $client = $finder->findFirst($method, static fn (Node $n): bool => $n instanceof MethodCall && $n->name instanceof Node\Identifier && $n->name->toString() === 'stripeClient');
+        self::assertInstanceOf(MethodCall::class, $client, 'callback() no longer builds the client through stripeClient().');
+
+        /* Act: an if (! preg_match(..., $checkout_session_id)) that redirects, closed before the client is built */
+        $guards = $finder->find($method, static fn (Node $n): bool => $n instanceof If_
+            && $n->getEndFilePos() < $client->getStartFilePos()
+            && $finder->findFirst($n->cond, static fn (Node $c): bool => $c instanceof FuncCall
+                && $c->name instanceof Node\Name
+                && $c->name->toLowerString() === 'preg_match'
+                && isset($c->args[1])
+                && $c->args[1]->value instanceof Node\Expr\Variable
+                && $c->args[1]->value->name === 'checkout_session_id') !== null
+            && $finder->findFirst($n->stmts, static fn (Node $s): bool => $s instanceof FuncCall
+                && $s->name instanceof Node\Name
+                && $s->name->toLowerString() === 'redirect') !== null);
+
+        /* Assert */
+        self::assertNotEmpty($guards, 'The checkout session id must be format-checked, and refused, before stripeClient() is called.');
     }
 
     protected function seedPayableInvoice(array $overrides = [], array $amountOverrides = []): int

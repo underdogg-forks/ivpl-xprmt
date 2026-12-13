@@ -42,6 +42,32 @@ class PaypalControllerTest extends AbstractTestCase
         parent::tearDown();
     }
 
+    /** @return array<string, array{0: string}> */
+    public static function neverSettledStatuses(): array
+    {
+        return [
+            'DECLINED'           => ['DECLINED'],
+            'FAILED'             => ['FAILED'],
+            'DENIED'             => ['DENIED'],
+            'REFUNDED'           => ['REFUNDED'],
+            'PARTIALLY_REFUNDED' => ['PARTIALLY_REFUNDED'],
+            'PENDING_REVIEW'     => ['PENDING_REVIEW'],
+            'COMPLETED prefix'   => ['COMPLETED_PENDING_REVIEW'],
+            'empty'              => [''],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function missingSegmentEndpoints(): array
+    {
+        return [
+            'paypal paypal_create_order'    => ['POST', '/guest/gateways/paypal/paypal_create_order'],
+            'paypal paypal_capture_payment' => ['POST', '/guest/gateways/paypal/paypal_capture_payment'],
+        ];
+    }
+
     #[Test]
     #[Group('smoke')]
     public function it_displays_payment_list_with_data(): void
@@ -1425,21 +1451,6 @@ class PaypalControllerTest extends AbstractTestCase
         $this->assertNothingRecorded();
     }
 
-    /** @return array<string, array{0: string}> */
-    public static function neverSettledStatuses(): array
-    {
-        return [
-            'DECLINED'           => ['DECLINED'],
-            'FAILED'             => ['FAILED'],
-            'DENIED'             => ['DENIED'],
-            'REFUNDED'           => ['REFUNDED'],
-            'PARTIALLY_REFUNDED' => ['PARTIALLY_REFUNDED'],
-            'PENDING_REVIEW'     => ['PENDING_REVIEW'],
-            'COMPLETED prefix'   => ['COMPLETED_PENDING_REVIEW'],
-            'empty'              => [''],
-        ];
-    }
-
     /*
      * GHSA-w6fv-2f29-rc6g (PR #1724): only a COMPLETED PayPal capture may book a payment.
      *
@@ -1814,17 +1825,6 @@ class PaypalControllerTest extends AbstractTestCase
         $this->assertTrue(true, 'OAuth delay tested via integration tests');
     }
 
-    /**
-     * @return array<string, array{0: string, 1: string}>
-     */
-    public static function missingSegmentEndpoints(): array
-    {
-        return [
-            'paypal paypal_create_order'     => ['POST', '/guest/gateways/paypal/paypal_create_order'],
-            'paypal paypal_capture_payment'  => ['POST', '/guest/gateways/paypal/paypal_capture_payment'],
-        ];
-    }
-
     /*
      * GHSA-r382-4chp-xj3p: a request to a guest gateway endpoint without its URL segment (invoice key, order id or Checkout
      * Session id) must answer 404 before anything is processed. CodeIgniter passes a method exactly the segments in the URL,
@@ -1846,6 +1846,41 @@ class PaypalControllerTest extends AbstractTestCase
 
         /* Assert */
         self::assertSame(404, $response->statusCode(), 'Body: ' . substr($response->body(), 0, 300));
+    }
+
+    /*
+     * GHSA-r382-4chp-xj3p: needs no PayPal mock, so it also runs on ivpl/testing. The order id is malformed, so a
+     * request that slipped past the method check is stopped by the local order-id format check (PaypalLib never
+     * sends it) and answers with a flash message instead of a 404.
+     */
+    #[Test]
+    #[Group('feature')]
+    #[Group('security')]
+    #[Group('payments')]
+    public function it_refuses_a_capture_that_is_not_a_post_or_names_no_order_before_contacting_paypal(): void
+    {
+        /* Arrange */
+        $merchantBefore = $this->databaseCount('ip_merchant_responses');
+        $paymentsBefore = $this->databaseCount('ip_payments');
+
+        /* Act */
+        $get       = $this->get('/guest/gateways/paypal/paypal_capture_payment/NOT-AN-ORDER');
+        $postNoId  = $this->post('/guest/gateways/paypal/paypal_capture_payment');
+        $postOrder = $this->post('/guest/gateways/paypal/paypal_capture_payment/NOT-AN-ORDER');
+
+        /* Assert: a GET and an order-less POST are both a plain 404 with no message */
+        self::assertSame(404, $get->statusCode(), 'Body: ' . substr($get->body(), 0, 300));
+        self::assertNull($get->sessionValue('alert_error'));
+        self::assertSame(404, $postNoId->statusCode(), 'Body: ' . substr($postNoId->body(), 0, 300));
+        self::assertNull($postNoId->sessionValue('alert_error'));
+
+        /* Assert (positive control): the same order id over POST gets past the method check to the preflight */
+        self::assertNotSame(404, $postOrder->statusCode());
+        self::assertSame(self::FAILED, $postOrder->sessionValue('alert_error'));
+
+        /* Assert: nothing recorded by any of them */
+        self::assertSame($merchantBefore, $this->databaseCount('ip_merchant_responses'));
+        self::assertSame($paymentsBefore, $this->databaseCount('ip_payments'));
     }
 
     protected function seedPayableInvoice(array $overrides = [], array $amountOverrides = []): int
