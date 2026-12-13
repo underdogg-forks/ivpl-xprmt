@@ -2,6 +2,13 @@
 
 namespace Tests\Unit\Core\Libraries;
 
+use PhpParser\Node;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Scalar\Int_;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\If_;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -13,8 +20,13 @@ use Tests\Support\FakeCiSettings;
  * storage/temp/<invoice>_<number>.xml, a name derived only from the invoice number, readable by anyone who could reach
  * the directory. The name now carries random bytes and the file is owner-only. The previous tests only searched the
  * source text for STORAGE_TEMP_FOLDER, so they proved nothing about the file that is actually created.
+ *
+ * The owner-only mode is enforced twice: the file is created under umask(0177), and chmod(0600) must succeed before
+ * the path is handed out. Either alone leaves a 0600 file behind, so no test of the finished file can tell when one
+ * is missing. The umask closes the window between the write and the chmod; the chmod covers a file system that
+ * ignores the umask. Both are therefore pinned on the syntax tree of writeTempXml().
  */
-final class SumexTempXmlTest extends TestCase
+final class SumexTest extends TestCase
 {
     private mixed $ciBackup = null;
 
@@ -113,6 +125,71 @@ final class SumexTempXmlTest extends TestCase
         /* Assert: no path is handed out for a file that does not exist, and nothing was left behind */
         self::assertNull($path);
         self::assertSame($before, scandir(STORAGE_TEMP_FOLDER));
+    }
+
+    #[Test]
+    public function it_creates_the_temporary_xml_under_an_umask_that_masks_every_group_and_other_bit(): void
+    {
+        /* Arrange */
+        $finder = new NodeFinder();
+        $method = $this->writeTempXmlMethod();
+        $write  = $this->firstCall($method, 'file_put_contents');
+
+        /* Act */
+        $umasks = $finder->find($method, fn (Node $n): bool => $n instanceof FuncCall
+            && $this->isCallTo($n, 'umask')
+            && isset($n->args[0])
+            && $n->args[0]->value instanceof Int_
+            && ($n->args[0]->value->value & 0077) === 0077
+            && $n->getStartFilePos() < $write->getStartFilePos());
+
+        /* Assert */
+        self::assertNotEmpty($umasks, 'writeTempXml() must create the file under an umask that masks all group and other bits.');
+    }
+
+    #[Test]
+    public function it_hands_out_the_temporary_xml_only_after_chmod_0600_succeeded(): void
+    {
+        /* Arrange */
+        $finder = new NodeFinder();
+        $method = $this->writeTempXmlMethod();
+
+        /* Act: a chmod($path, 0600) whose result decides an if() that refuses the path */
+        $guards = $finder->find($method, fn (Node $n): bool => $n instanceof If_
+            && $finder->findFirst($n->cond, fn (Node $c): bool => $c instanceof FuncCall
+                && $this->isCallTo($c, 'chmod')
+                && isset($c->args[1])
+                && $c->args[1]->value instanceof Int_
+                && $c->args[1]->value->value === 0600) !== null
+            && $finder->findFirst($n->stmts, static fn (Node $s): bool => $s instanceof Node\Stmt\Return_
+                && $s->expr instanceof Node\Expr\ConstFetch
+                && $s->expr->name->toLowerString() === 'null') !== null);
+
+        /* Assert */
+        self::assertNotEmpty($guards, 'writeTempXml() must return null unless chmod($path, 0600) succeeded.');
+    }
+
+    private function writeTempXmlMethod(): ClassMethod
+    {
+        $code   = (string) file_get_contents(APPPATH . 'libraries/Sumex.php');
+        $ast    = (new ParserFactory())->createForHostVersion()->parse($code) ?? [];
+        $method = (new NodeFinder())->findFirst($ast, static fn (Node $n): bool => $n instanceof ClassMethod && $n->name->toString() === 'writeTempXml');
+        self::assertInstanceOf(ClassMethod::class, $method, 'Sumex::writeTempXml() not found.');
+
+        return $method;
+    }
+
+    private function firstCall(ClassMethod $method, string $function): FuncCall
+    {
+        $call = (new NodeFinder())->findFirst($method, fn (Node $n): bool => $n instanceof FuncCall && $this->isCallTo($n, $function));
+        self::assertInstanceOf(FuncCall::class, $call, "writeTempXml() no longer calls {$function}().");
+
+        return $call;
+    }
+
+    private function isCallTo(FuncCall $call, string $function): bool
+    {
+        return $call->name instanceof Node\Name && $call->name->toLowerString() === $function;
     }
 
     private function write(string $filename): ?string
