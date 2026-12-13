@@ -75,17 +75,19 @@ test.describe('Clients AJAX — name_query', () => {
 
 test.describe('Clients AJAX — get_latest', () => {
   test('it returns up to five latest active clients', async ({ page }) => {
-    /* Arrange */
+    /* Arrange: seven active clients, then an inactive one created last */
+    const created = [];
     for (let i = 0; i < 7; i++) {
-      await createClient(page, { client_name: uniq(`Latest${i}`) });
+      created.push(await createClient(page, { client_name: uniq(`Latest${i}`) }));
     }
+    await createClient(page, { client_name: uniq('DeactivatedLatest'), client_active: '0' });
 
     /* Act */
     const { status, body } = await getJson(page, '/clients/ajax/get_latest');
 
-    /* Assert */
+    /* Assert: the five newest active clients, newest first */
     expect(status).toBe(200);
-    expect(body.length).toBe(5);
+    expect(body.map((row) => row.text)).toEqual(created.slice(2).reverse().map((client) => client.name));
   });
 
   test('it escapes client names returned by get_latest', async ({ page }) => {
