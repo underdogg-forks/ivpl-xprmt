@@ -2,12 +2,23 @@
 
 namespace Tests\Feature\Invoices;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\AbstractTestCase;
+use Tests\Concerns\RecordsSmtpEnvelope;
 
 class CronRecurControllerTest extends AbstractTestCase
 {
+    use RecordsSmtpEnvelope;
+
+    protected function tearDown(): void
+    {
+        $this->stopSmtpRecorder();
+
+        parent::tearDown();
+    }
+
     #[Test]
     public function it_returns_500_for_a_wrong_cron_key(): void
     {
@@ -113,6 +124,75 @@ class CronRecurControllerTest extends AbstractTestCase
         $this->assertDatabaseCount('ip_invoices', 2, ['client_id' => $seeded['clientId']]);
         $after = (int) $this->databaseFetchOne('ip_invoice_groups', ['invoice_group_id' => 1])['invoice_group_next_id'];
         self::assertSame($before + 1, $after);
+    }
+
+    #[Test]
+    public function it_emails_the_new_invoice_to_every_address_of_a_list_typed_with_spaces(): void
+    {
+        /* Arrange: the client form accepts "a, b" (valid_emails); the cron must be able to send to it */
+        $this->startSmtpRecorder($this->recurringEmailSettings());
+        $seeded = $this->seedRecurringInvoice();
+        $this->databaseUpdate('ip_clients', ['client_email' => 'first@legit.test, second@legit.test'], ['client_id' => $seeded['clientId']]);
+
+        /* Act */
+        $response = $this->get('/invoices/cron/recur/the-real-key');
+
+        /* Assert: both addresses are in the envelope and the new invoice is marked as sent */
+        $this->assertResponseHasNoPhpErrors($response);
+        $to = array_map('strtolower', $this->recordedEnvelope()['to']);
+        self::assertContains('first@legit.test', $to);
+        self::assertContains('second@legit.test', $to);
+        $this->assertDatabaseCount('ip_invoices', 1, ['client_id' => $seeded['clientId'], 'invoice_status_id' => 2]);
+    }
+
+    /** @return array<string, array{string|null}> */
+    public static function missingClientAddresses(): array
+    {
+        return ['no address stored' => [null], 'empty address' => [''], 'only spaces' => ['  ']];
+    }
+
+    #[Test]
+    #[DataProvider('missingClientAddresses')]
+    public function it_finishes_the_run_when_a_client_has_no_email_address(?string $clientEmail): void
+    {
+        /* Arrange: the first due invoice belongs to a client without an address, the second to one with */
+        $this->startSmtpRecorder($this->recurringEmailSettings());
+        $without = $this->seedRecurringInvoice();
+        $this->databaseUpdate('ip_clients', ['client_email' => $clientEmail], ['client_id' => $without['clientId']]);
+        $with = $this->seedRecurringInvoice();
+        $this->databaseUpdate('ip_clients', ['client_email' => 'client@legit.test'], ['client_id' => $with['clientId']]);
+
+        /* Act */
+        $response = $this->get('/invoices/cron/recur/the-real-key');
+
+        /* Assert: both invoices were generated; the one without an address stays a draft, the other was sent */
+        $this->assertResponseHasNoPhpErrors($response);
+        $this->assertDatabaseCount('ip_invoices', 2, ['client_id' => $without['clientId']]);
+        $this->assertDatabaseCount('ip_invoices', 2, ['client_id' => $without['clientId'], 'invoice_status_id' => 1]);
+        $this->assertDatabaseCount('ip_invoices', 1, ['client_id' => $with['clientId'], 'invoice_status_id' => 2]);
+        self::assertSame(['client@legit.test'], array_map('strtolower', $this->recordedEnvelope()['to']));
+    }
+
+    /** @return array<string, string> the settings that make the cron e-mail each new invoice */
+    private function recurringEmailSettings(): array
+    {
+        $templateId = $this->databaseInsert('ip_email_templates', [
+            'email_template_title'      => 'Recurring invoice',
+            'email_template_type'       => 'invoice',
+            'email_template_body'       => 'Please pay.',
+            'email_template_subject'    => 'Invoice',
+            'email_template_from_name'  => 'Billing',
+            'email_template_from_email' => 'billing@company.test',
+            'email_template_cc'         => '',
+            'email_template_bcc'        => '',
+        ]);
+
+        return [
+            'cron_key'                 => 'the-real-key',
+            'invoices_due_after'       => '30',
+            'automatic_email_on_recur' => '1',
+            'email_invoice_template'   => (string) $templateId,
+        ];
     }
 
     protected function seedRecurringInvoice(array $overrides = []): array
