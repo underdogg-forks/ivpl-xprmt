@@ -11,7 +11,7 @@ use StripeResponseExtractor;
  * \Stripe\Checkout\Session.
  *
  * The end-to-end behaviour is exercised in
- * tests/Feature/Payments/StripeFlowTest.php.
+ * tests/Feature/Payments/StripeControllerTest.php.
  */
 class StripeResponseExtractorTest extends TestCase
 {
