@@ -10,6 +10,9 @@ trait InteractsWithDatabase
 {
     private static ?PDO $testDb = null;
 
+    /** @var array<string, string> */
+    private static array $baselineSignatures = [];
+
     /**
      * Reset the MariaDB test database to a clean baseline before each test.
      *
@@ -368,24 +371,76 @@ trait InteractsWithDatabase
     }
 
     /**
-     * Truncate all application tables and reseed the baseline rows so each
+     * Truncate dirty application tables and reseed the baseline rows so each
      * MariaDB test starts from the same clean state.
+     *
+     * Mirrors tests/Support/reset-test-db.php: skips the reset entirely when
+     * CHECKSUM TABLE + AUTO_INCREMENT match the baseline captured after the
+     * previous reseed, and otherwise truncates only tables that hold rows or
+     * whose AUTO_INCREMENT counter moved (avoiding ~47 empty-table DDL calls
+     * per test).
      */
     private function resetMysqlDatabase(): void
     {
-        $db = $this->db();
+        $db     = $this->db();
+        $dbName = (string) ($db->query('SELECT DATABASE()')->fetchColumn() ?: '');
+        $tables = $this->databaseTableMeta($db);
+
+        if (
+            isset(self::$baselineSignatures[$dbName])
+            && hash_equals(self::$baselineSignatures[$dbName], $this->databaseSignature($db, $tables))
+        ) {
+            return;
+        }
 
         $db->exec('SET FOREIGN_KEY_CHECKS = 0');
-        $tables = $db->query(
-            'SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()'
-        )->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($tables as $table) {
-            $db->exec('TRUNCATE TABLE ' . $this->qi((string) $table));
+        foreach ($tables as [$table, $autoIncrement]) {
+            $quoted = $this->qi((string) $table);
+            $dirty  = ($autoIncrement !== null && (int) $autoIncrement > 1)
+                || (bool) $db->query("SELECT EXISTS(SELECT 1 FROM {$quoted})")->fetchColumn();
+            if ($dirty) {
+                $db->exec('TRUNCATE TABLE ' . $quoted);
+            }
         }
         $db->exec('SET FOREIGN_KEY_CHECKS = 1');
 
         require_once dirname(__DIR__) . '/Support/seed_baseline.php';
         ip_seed_baseline($db);
+
+        self::$baselineSignatures[$dbName] = $this->databaseSignature($db, $this->databaseTableMeta($db));
+    }
+
+    /**
+     * @return array<int, array{0: string, 1: mixed}>
+     */
+    private function databaseTableMeta(PDO $db): array
+    {
+        return $db->query(
+            "SELECT table_name, auto_increment FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' ORDER BY table_name"
+        )->fetchAll(PDO::FETCH_NUM);
+    }
+
+    /**
+     * @param array<int, array{0: string, 1: mixed}> $tables
+     */
+    private function databaseSignature(PDO $db, array $tables): string
+    {
+        if ($tables === []) {
+            return '';
+        }
+
+        $list  = implode(',', array_map(fn (array $row): string => $this->qi((string) $row[0]), $tables));
+        $parts = [];
+
+        foreach ($db->query('CHECKSUM TABLE ' . $list)->fetchAll(PDO::FETCH_NUM) as $row) {
+            $parts[] = $row[0] . '=' . $row[1];
+        }
+
+        foreach ($tables as $row) {
+            $parts[] = $row[0] . '#' . ($row[1] ?? '');
+        }
+
+        return md5(implode('|', $parts));
     }
 
     /**
