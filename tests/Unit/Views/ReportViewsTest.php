@@ -8,11 +8,12 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\FakeCiSettings;
 
 /**
- * GHSA-9jmq-q7m8-vjm3: the report views are rendered to HTML and handed to mPDF, which fetches any <img src> it
- * finds. ReportViewsEscapingTest covers the from/to date headings; this covers the values read from the database
- * for each row (client name, VAT id, invoice number, payment method, payment note), which reach the same renderer.
+ * GHSA-9jmq-q7m8-vjm3: the report views are rendered to HTML and handed to mPDF, which fetches any <img src> it finds,
+ * so an unescaped value in them is a server-side request forgery. ReportsControllerTest only checks that a PDF comes
+ * back, which passes whether or not anything is escaped. These render the four real views with hostile request data
+ * (the from/to heading) and hostile database rows (client name, VAT id, invoice number, payment method and note).
  */
-final class ReportRowEscapingTest extends TestCase
+final class ReportViewsTest extends TestCase
 {
     private const HOSTILE = '<img src="http://169.254.169.254/latest/meta-data/">';
 
@@ -31,8 +32,7 @@ final class ReportRowEscapingTest extends TestCase
         require_once $root . '/application/helpers/date_helper.php';
 
         $this->previousCi                = $GLOBALS['unitCiInstance'] ?? null;
-        $settings                        = new FakeCiSettings();
-        $GLOBALS['unitCiInstance']       = (object) ['mdl_settings' => $settings];
+        $GLOBALS['unitCiInstance']       = (object) ['mdl_settings' => new FakeCiSettings()];
         $GLOBALS['unitCiInstance']->lang = new class () {
             public function line(string $line): string
             {
@@ -46,6 +46,19 @@ final class ReportRowEscapingTest extends TestCase
         $GLOBALS['unitCiInstance'] = $this->previousCi;
 
         parent::tearDown();
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function reportViews(): array
+    {
+        return [
+            'sales by year'       => ['sales_by_year'],
+            'payment history'     => ['payment_history'],
+            'sales by client'     => ['sales_by_client'],
+            'invoices per client' => ['invoices_per_client'],
+        ];
     }
 
     /**
@@ -66,6 +79,29 @@ final class ReportRowEscapingTest extends TestCase
             'payment history: method'     => ['payment_history', ['client_name' => 'C', 'client_surname' => '', 'client_title' => '', 'payment_date' => '2026-01-02', 'invoice_number' => 'INV-1', 'payment_method_name' => self::HOSTILE, 'payment_note' => 'n', 'payment_amount' => '1']],
             'payment history: note'       => ['payment_history', ['client_name' => 'C', 'client_surname' => '', 'client_title' => '', 'payment_date' => '2026-01-02', 'invoice_number' => 'INV-1', 'payment_method_name' => 'Cash', 'payment_note' => self::HOSTILE, 'payment_amount' => '1']],
         ];
+    }
+
+    #[Test]
+    #[DataProvider('reportViews')]
+    public function it_escapes_the_from_and_to_dates_in_the_report_heading(string $view): void
+    {
+        /* Act */
+        $html = $this->render($view, ['from_date' => self::HOSTILE, 'to_date' => 'x' . self::HOSTILE, 'results' => []]);
+
+        /* Assert: the markup is shown as text, never emitted as a tag */
+        self::assertStringNotContainsString('<img', $html, 'A date value must never reach mPDF as an <img> tag.');
+        self::assertStringContainsString('&lt;img src=&quot;http://169.254.169.254', $html);
+    }
+
+    #[Test]
+    #[DataProvider('reportViews')]
+    public function it_prints_an_ordinary_date_range_unchanged(string $view): void
+    {
+        /* Act */
+        $html = $this->render($view, ['from_date' => '01/02/2026', 'to_date' => '28/02/2026', 'results' => []]);
+
+        /* Assert: positive control, the heading is there and not blanked */
+        self::assertStringContainsString('01/02/2026 - 28/02/2026', $html);
     }
 
     /**
