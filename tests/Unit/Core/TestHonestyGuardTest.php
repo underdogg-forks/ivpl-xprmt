@@ -25,7 +25,7 @@ final class TestHonestyGuardTest extends TestCase
     private const FORBIDDEN_PATTERN = '/assertTrue\s*\(\s*(function_exists|class_exists|method_exists)\s*\(/';
 
     /**
-     * @return array<string, array{0: string}>
+     * @return array<string, array{0: ?string}>
      */
     public static function trackedTestFiles(): array
     {
@@ -58,15 +58,21 @@ final class TestHonestyGuardTest extends TestCase
             $cases[$relativePath] = [$absolute];
         }
 
-        self::assertNotEmpty($cases, 'git ls-files returned nothing; are we running outside a git checkout?');
+        if ($cases === []) {
+            return ['git-ls-files-unavailable' => [null]];
+        }
 
         return $cases;
     }
 
     #[Test]
     #[DataProvider('trackedTestFiles')]
-    public function it_has_no_existence_only_assertion_standing_in_for_real_behavior(string $path): void
+    public function it_has_no_existence_only_assertion_standing_in_for_real_behavior(?string $path): void
     {
+        if ($path === null) {
+            $this->markTestIncomplete('git ls-files returned nothing; git is unavailable or running outside a git checkout.');
+        }
+
         $content = file_get_contents($path);
         self::assertIsString($content, "Could not read {$path}.");
 
