@@ -2,16 +2,30 @@
 
 namespace Tests\Feature\Core\Auth;
 
+use PhpParser\Node;
+use PhpParser\Node\Expr\BinaryOp\Concat;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
 
 /**
  * Sessions controller: application/modules/sessions/controllers/Sessions.php, with Mdl_sessions::auth() behind
  * POST /sessions/login. Covers who may sign in: the active flag, the legacy md5 route (accounts that have not
- * logged in since the salted-hash migration, user_psalt empty) and its hash comparison.
+ * logged in since the salted-hash migration, user_psalt empty) and its hash comparison; and the password-change POST's
+ * comparison of the stored reset-token digest (GHSA-wcqc-qqv5-65ph) and where the reset token is stored
+ * (GHSA-wj5p-5jfj-vjxm).
  */
 final class SessionsControllerTest extends AbstractTestCase
 {
+    /** sha256('TyNOQHUS') is "0e" followed only by digits, so PHP's == reads it as the number 0. */
+    private const MAGIC_TOKEN = 'TyNOQHUS';
+
+    private const RESET_EXPIRED = 'This password reset link has expired. Please request a new password reset.';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -133,6 +147,78 @@ final class SessionsControllerTest extends AbstractTestCase
         /* Assert: the other account keeps its md5 hash and its empty salt */
         $this->assertDatabaseHas('ip_users', ['user_id' => $second, 'user_password' => md5('pass-two'), 'user_psalt' => '']);
         self::assertNotSame(md5('pass-one'), $this->databaseFetchOne('ip_users', ['user_id' => $first])['user_password']);
+    }
+
+    #[Test]
+    public function it_rejects_a_reset_token_whose_digest_only_loosely_equals_the_stored_one(): void
+    {
+        /* Arrange: the stored digest and the submitted token's digest both read as the number 0 under == */
+        self::assertMatchesRegularExpression('/^0e\\d+$/', hash('sha256', self::MAGIC_TOKEN));
+        $userId = $this->seedUser('magic-' . bin2hex(random_bytes(3)) . '@test.local', [
+            'user_passwordreset_token'        => '0e' . str_repeat('1', 62),
+            'user_passwordreset_token_expiry' => gmdate('Y-m-d H:i:s', time() + 600),
+        ]);
+        $before = $this->databaseFetchOne('ip_users', ['user_id' => $userId]);
+
+        /* Act */
+        $response = $this->postNewPassword($userId, self::MAGIC_TOKEN, 'HackedPass123!');
+
+        /* Assert: a loose comparison would accept it; the byte-exact one must not */
+        $this->assertResponseRedirectsToRoute($response, 'sessions/passwordreset');
+        self::assertSame(self::RESET_EXPIRED, $response->sessionValue('alert_error'));
+        $after = $this->databaseFetchOne('ip_users', ['user_id' => $userId]);
+        self::assertSame($before['user_password'], $after['user_password'], 'The password must not change.');
+        self::assertSame($before['user_passwordreset_token'], $after['user_passwordreset_token'], 'The pending token must not be consumed.');
+
+        /* Assert (positive control): the same token works once its own digest is stored */
+        $this->databaseUpdate('ip_users', ['user_passwordreset_token' => hash('sha256', self::MAGIC_TOKEN)], ['user_id' => $userId]);
+        $control = $this->postNewPassword($userId, self::MAGIC_TOKEN, 'ControlNewPass123!');
+        $this->assertResponseRedirectsToRoute($control, 'sessions/login');
+        self::assertNotSame($before['user_password'], $this->databaseFetchOne('ip_users', ['user_id' => $userId])['user_password']);
+    }
+
+    /*
+     * The reset request looks the account up by the submitted address and then stores the token with
+     * WHERE user_id = ? AND BINARY user_email = <the address just read>. Within one request the two always name the
+     * same row, so the BINARY only matters when the stored address changes to a collation-equal spelling between
+     * the lookup and the write, which a test request cannot interleave. It is asserted on the syntax tree.
+     */
+    #[Test]
+    public function it_stores_the_reset_token_only_where_the_stored_address_matches_byte_for_byte(): void
+    {
+        /* Arrange */
+        $finder = new NodeFinder();
+        $code   = (string) file_get_contents(ROOT_PATH . '/application/modules/sessions/controllers/Sessions.php');
+        $ast    = (new ParserFactory())->createForHostVersion()->parse($code) ?? [];
+        $method = $finder->findFirst($ast, static fn (Node $n): bool => $n instanceof ClassMethod && $n->name->toString() === 'passwordreset');
+        self::assertInstanceOf(ClassMethod::class, $method);
+
+        /* Act: ->where('BINARY user_email = ' . ..., null, false) */
+        $wheres = $finder->find($method, static function (Node $n): bool {
+            if ( ! $n instanceof MethodCall || ! $n->name instanceof Node\Identifier || $n->name->toString() !== 'where' || ! isset($n->args[0])) {
+                return false;
+            }
+            $left = $n->args[0]->value;
+            while ($left instanceof Concat) {
+                $left = $left->left;
+            }
+
+            return $left instanceof String_ && str_starts_with($left->value, 'BINARY user_email = ');
+        });
+
+        /* Assert */
+        self::assertCount(1, $wheres, 'The reset token must be written only where the stored address matches byte for byte.');
+    }
+
+    private function postNewPassword(int $userId, string $token, string $newPassword): \Tests\Integration\Support\HttpResponse
+    {
+        return $this->post('/sessions/passwordreset', [
+            'btn_new_password' => '1',
+            'user_id'          => (string) $userId,
+            'token'            => $token,
+            'new_password'     => $newPassword,
+            'new_passwordv'    => $newPassword,
+        ]);
     }
 
     /**
