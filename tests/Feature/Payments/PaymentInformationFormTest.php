@@ -167,6 +167,28 @@ class PaymentInformationFormTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_escapes_a_stored_client_country_that_is_not_a_country_code(): void
+    {
+        /* Arrange: the public page is opened without a session */
+        $clientId = $this->seedClient(['client_country' => '<xmp><p title="</xmp><svg onload=alert(1)>">']);
+        $urlKey   = 'country-key-' . bin2hex(random_bytes(4));
+        $this->seedInvoice($clientId, [
+            'invoice_url_key'   => $urlKey,
+            'invoice_status_id' => 2,
+            'payment_method'    => 0,
+        ], ['invoice_balance' => '100.00', 'invoice_total' => '100.00']);
+
+        /* Act */
+        $response = $this->get('/guest/payment_information/form/' . $urlKey);
+
+        /* Assert: the page is served, the value is shown as text and no tag from it reaches the browser */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, '&lt;svg onload=alert(1)&gt;');
+        $this->assertResponseBodyNotContains($response, '<svg onload=alert(1)>');
+        $this->assertResponseBodyNotContains($response, '<xmp>');
+    }
+
+    #[Test]
     public function it_does_not_expose_php_errors_for_an_already_paid_invoice(): void
     {
         /* Arrange */

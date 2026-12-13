@@ -4,6 +4,7 @@ namespace Tests\Feature\Clients;
 
 use Clients;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
@@ -21,6 +22,8 @@ use Tests\Concerns\PerformsCsrfProtectedRequests;
 class ClientsControllerTest extends AbstractTestCase
 {
     use PerformsCsrfProtectedRequests;
+
+    private const MARKUP = '<xmp><p title="</xmp><svg onload=alert(1)>">';
 
     protected function setUp(): void
     {
@@ -225,6 +228,147 @@ class ClientsControllerTest extends AbstractTestCase
         /* Assert */
         self::assertTrue($response->isRedirect(), 'A duplicate create redirects back to the form with a flash error.');
         $this->assertDatabaseCount('ip_clients', 1, ['client_name' => 'Duplicate Co']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Country and assigned-user output
+    // -------------------------------------------------------------------------
+
+    #[Test]
+    public function it_escapes_a_stored_country_that_is_not_a_country_code_on_the_client_page(): void
+    {
+        /* Arrange: a value that reached the column without going through the form (import, older version) */
+        $id = $this->seedClient(['client_name' => 'Markup Country Ltd', 'client_country' => self::MARKUP]);
+
+        /* Act */
+        $response = $this->get('/clients/view/' . $id);
+
+        /* Assert: the page is the right one, the value is shown as text and no tag from it reaches the browser */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'Markup Country Ltd');
+        $this->assertResponseBodyContains($response, '&lt;svg onload=alert(1)&gt;');
+        $this->assertResponseBodyNotContains($response, '<svg onload=alert(1)>');
+        $this->assertResponseBodyNotContains($response, '<xmp>');
+    }
+
+    #[Test]
+    public function it_shows_the_country_name_for_a_stored_country_code_on_the_client_page(): void
+    {
+        /* Arrange */
+        $id = $this->seedClient(['client_name' => 'Dutch Client BV', 'client_country' => 'NL']);
+
+        /* Act */
+        $response = $this->get('/clients/view/' . $id);
+
+        /* Assert: escaping the output must not replace the translated name by the code */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'Netherlands');
+    }
+
+    #[Test]
+    public function it_escapes_the_user_name_in_the_e_invoicing_user_list_on_the_client_page(): void
+    {
+        /* Arrange: the user list is only rendered with e-invoicing switched on */
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'einvoicing', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'einvoicing']);
+        $this->databaseUpdate('ip_users', ['user_name' => self::MARKUP], ['user_id' => 1]);
+        $id = $this->seedClient(['client_name' => 'User List Client']);
+
+        /* Act */
+        $response = $this->get('/clients/view/' . $id);
+
+        /* Assert: the link to the user is there (positive control) and its text is escaped */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'users/form/1"');
+        $this->assertResponseBodyContains($response, '&lt;svg onload=alert(1)&gt;');
+        $this->assertResponseBodyNotContains($response, '<svg onload=alert(1)>');
+        $this->assertResponseBodyNotContains($response, '<xmp>');
+    }
+
+    #[Test]
+    public function it_saves_a_client_with_a_country_code_from_the_country_list(): void
+    {
+        /* Arrange */
+
+        /* Act */
+        $response = $this->post('/clients/form', [
+            'client_name'    => 'Listed Country GmbH',
+            'client_country' => 'DE',
+            'is_update'      => '0',
+            'btn_submit'     => '1',
+        ]);
+
+        /* Assert */
+        self::assertTrue($response->isRedirect(), 'A listed country code must be accepted.');
+        $this->assertDatabaseHas('ip_clients', ['client_name' => 'Listed Country GmbH', 'client_country' => 'DE']);
+    }
+
+    #[Test]
+    public function it_saves_a_client_without_a_country(): void
+    {
+        /* Arrange */
+
+        /* Act */
+        $response = $this->post('/clients/form', [
+            'client_name'    => 'No Country Ltd',
+            'client_country' => '',
+            'is_update'      => '0',
+            'btn_submit'     => '1',
+        ]);
+
+        /* Assert: the country stays optional */
+        self::assertTrue($response->isRedirect(), 'An empty country must be accepted.');
+        $this->assertDatabaseHas('ip_clients', ['client_name' => 'No Country Ltd']);
+    }
+
+    #[Test]
+    #[DataProvider('valuesThatAreNotCountryCodes')]
+    public function it_refuses_to_save_a_client_whose_country_is_not_in_the_country_list(string $country): void
+    {
+        /* Arrange */
+
+        /* Act */
+        $response = $this->post('/clients/form', [
+            'client_name'    => 'Unlisted Country Inc',
+            'client_country' => $country,
+            'is_update'      => '0',
+            'btn_submit'     => '1',
+        ]);
+
+        /* Assert: the form comes back with the reason and nothing is stored */
+        self::assertFalse($response->isRedirect(), 'An unlisted country must re-render the form, not redirect.');
+        $this->assertResponseBodyContains($response, 'The submitted value is not valid.');
+        $this->assertDatabaseMissing('ip_clients', ['client_name' => 'Unlisted Country Inc']);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function valuesThatAreNotCountryCodes(): array
+    {
+        return [
+            'free text'                => ['Atlantis'],
+            'markup'                   => [self::MARKUP],
+            'a listed code, lowercase' => ['de'],
+            'a listed code and more'   => ['DE<b>'],
+        ];
+    }
+
+    #[Test]
+    public function it_refuses_to_update_a_client_to_a_country_that_is_not_in_the_country_list(): void
+    {
+        /* Arrange */
+        $id = $this->seedClient(['client_name' => 'Keeps Its Country', 'client_country' => 'NL']);
+
+        /* Act */
+        $response = $this->post('/clients/form/' . $id, [
+            'client_name'    => 'Keeps Its Country',
+            'client_country' => 'Atlantis',
+            'is_update'      => '1',
+            'btn_submit'     => '1',
+        ]);
+
+        /* Assert: the stored country is untouched */
+        self::assertFalse($response->isRedirect(), 'An unlisted country must re-render the form, not redirect.');
+        $this->assertDatabaseHas('ip_clients', ['client_id' => $id, 'client_country' => 'NL']);
     }
 
     // -------------------------------------------------------------------------
