@@ -16,6 +16,15 @@ use Tests\AbstractTestCase;
 #[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 final class PaypalPendingCaptureReferenceTest extends AbstractTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
+    }
+
     #[Test]
     public function it_records_the_capture_id_of_a_pending_capture_in_the_merchant_response_reference(): void
     {
