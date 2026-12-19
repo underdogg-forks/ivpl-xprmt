@@ -13,14 +13,15 @@ use Tests\AbstractTestCase;
  */
 #[Group('security')]
 #[Group('payments')]
-#[\PHPUnit\Framework\Attributes\Group('needs-gateway-mock')]
 final class PaypalPendingCaptureReferenceTest extends AbstractTestCase
 {
     protected function setUp(): void
     {
         parent::setUp();
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'enable_online_payments']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_paypal_enabled']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
     }
@@ -39,6 +40,7 @@ final class PaypalPendingCaptureReferenceTest extends AbstractTestCase
         $this->assertDatabaseCount('ip_payments', 0);
         $row = $this->databaseFetchOne('ip_merchant_responses', ['invoice_id' => $invoiceId]);
         self::assertSame('PENDING - awaiting settlement', $row['merchant_response']);
+        self::assertSame(1, (int) $row['merchant_response_successful'], 'The audit row records that PayPal acknowledged the capture; it is not a failure.');
         self::assertSame('Resource ID:PAYPAL-ORDERRESOURCE, Capture ID:CAP-PENDING-7731', $row['merchant_response_reference']);
     }
 
