@@ -29,6 +29,27 @@ class QuotesAjaxControllerTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'invoices_due_after', 'setting_value' => '30']);
     }
 
+    /** @return array<string, array{string}> */
+    public static function markupQuoteNumbers(): array
+    {
+        return [
+            'script element'       => ['QUO<script>alert(1)</script>'],
+            'event handler on img' => ['QUO<img src=x onerror=alert(1)>'],
+            'plain tag'            => ['QUO<b>1</b>'],
+            'iframe'               => ['QUO<iframe src=//x></iframe>'],
+        ];
+    }
+
+    /** @return array<string, array{string}> */
+    public static function punctuatedQuoteNumbers(): array
+    {
+        return [
+            'percent escape lookalike'   => ['QUO%2026-001'],
+            'hash, parentheses, slash'   => ['QUO-#(12)/A'],
+            'ampersand entity lookalike' => ['R&amp;D-7'],
+        ];
+    }
+
     // -------------------------------------------------------------------------
     // Create — happy path
     // -------------------------------------------------------------------------
@@ -202,6 +223,40 @@ class QuotesAjaxControllerTest extends AbstractTestCase
         /* Assert */
         self::assertSame(0, json_decode($response->body(), true)['success'] ?? null);
         self::assertSame('QUO-MINE', $this->databaseFetchOne('ip_quotes', ['quote_id' => $quoteId])['quote_number']);
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('markupQuoteNumbers')]
+    public function it_rejects_a_quote_number_with_markup_instead_of_storing_a_cleaned_copy(string $quoteNumber): void
+    {
+        /* Arrange: the global input filter must not rewrite the number before the model's rule sees it */
+        $quoteId = $this->seedQuote($this->seedClient(), ['quote_number' => 'QUO-MARKUP-001']);
+
+        /* Act */
+        $response = $this->ajax('POST', '/quotes/ajax/save', array_merge($this->savePayload($quoteId), ['quote_number' => $quoteNumber]));
+
+        /* Assert */
+        $json = json_decode($response->body(), true);
+        self::assertSame(0, $json['success'] ?? null, 'Body: ' . substr($response->body(), 0, 300));
+        self::assertNotSame('', trim(strip_tags((string) ($json['validation_errors']['quote_number'] ?? ''))), 'The refusal must name the quote number.');
+        self::assertStringNotContainsString($quoteNumber, $response->body());
+        self::assertSame('QUO-MARKUP-001', $this->databaseFetchOne('ip_quotes', ['quote_id' => $quoteId])['quote_number']);
+        $this->assertDatabaseCount('ip_quotes', 1);
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('punctuatedQuoteNumbers')]
+    public function it_stores_a_punctuated_quote_number_exactly_as_posted(string $quoteNumber): void
+    {
+        /* Arrange */
+        $quoteId = $this->seedQuote($this->seedClient(), ['quote_number' => 'QUO-PUNCT-001']);
+
+        /* Act */
+        $response = $this->ajax('POST', '/quotes/ajax/save', array_merge($this->savePayload($quoteId), ['quote_number' => $quoteNumber]));
+
+        /* Assert */
+        self::assertSame(1, json_decode($response->body(), true)['success'] ?? null, 'Body: ' . substr($response->body(), 0, 300));
+        self::assertSame($quoteNumber, $this->databaseFetchOne('ip_quotes', ['quote_id' => $quoteId])['quote_number']);
     }
 
     #[Test]
