@@ -41,8 +41,11 @@ class GatewayPaymentRaceTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'enable_online_payments']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_paypal_enabled']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_stripe_enabled', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_stripe_enabled']);
     }
 
     #[Test]
@@ -410,7 +413,7 @@ class GatewayPaymentRaceTest extends AbstractTestCase
                 'invoice_id' => $invoiceId,
                 'amount'     => ['value' => $amount, 'currency_code' => 'EUR'],
             ]],
-            'id' => 'PAYPAL-ORDER-' . $captureId,
+            'id' => 'PAYPAL-ORDER' . $captureId,
         ])];
         $capture = ['status' => 200, 'body' => json_encode([
             'purchase_units' => [[
@@ -423,12 +426,12 @@ class GatewayPaymentRaceTest extends AbstractTestCase
                     ]],
                 ],
             ]],
-            'id' => 'PAYPAL-ORDER-' . $captureId,
+            'id' => 'PAYPAL-ORDER' . $captureId,
         ])];
 
         return [
             'method' => 'POST',
-            'uri'    => '/guest/gateways/paypal/paypal_capture_payment/ORDER-' . $captureId,
+            'uri'    => '/guest/gateways/paypal/paypal_capture_payment/ORDER' . preg_replace('/[^A-Za-z0-9]/', '', $captureId),
             'env'    => ['PAYPAL_MOCK_RESPONSES' => json_encode([$auth, $orderDetails, $capture])],
         ];
     }

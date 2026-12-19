@@ -19,7 +19,9 @@ final class PaypalPendingCaptureReferenceTest extends AbstractTestCase
     {
         parent::setUp();
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'enable_online_payments']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_paypal_enabled']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
     }
@@ -32,13 +34,14 @@ final class PaypalPendingCaptureReferenceTest extends AbstractTestCase
         $this->mockPaypal($invoiceId, 'CAP-PENDING-7731', 'PENDING');
 
         /* Act */
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-REF');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERREF');
 
         /* Assert: no money booked, but the row identifies both the order resource and the capture */
         $this->assertDatabaseCount('ip_payments', 0);
         $row = $this->databaseFetchOne('ip_merchant_responses', ['invoice_id' => $invoiceId]);
         self::assertSame('PENDING - awaiting settlement', $row['merchant_response']);
-        self::assertSame('Resource ID:PAYPAL-ORDER-RESOURCE, Capture ID:CAP-PENDING-7731', $row['merchant_response_reference']);
+        self::assertSame(1, (int) $row['merchant_response_successful'], 'The audit row records that PayPal acknowledged the capture; it is not a failure.');
+        self::assertSame('Resource ID:PAYPAL-ORDERRESOURCE, Capture ID:CAP-PENDING-7731', $row['merchant_response_reference']);
     }
 
     #[Test]
@@ -49,11 +52,11 @@ final class PaypalPendingCaptureReferenceTest extends AbstractTestCase
         $this->mockPaypal($invoiceId, null, 'PENDING');
 
         /* Act */
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-NOID');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERNOID');
 
         /* Assert: no dangling ", Capture ID:" suffix */
         $row = $this->databaseFetchOne('ip_merchant_responses', ['invoice_id' => $invoiceId]);
-        self::assertSame('Resource ID:PAYPAL-ORDER-RESOURCE', $row['merchant_response_reference']);
+        self::assertSame('Resource ID:PAYPAL-ORDERRESOURCE', $row['merchant_response_reference']);
     }
 
     private function seedPayableInvoice(): int
@@ -75,11 +78,11 @@ final class PaypalPendingCaptureReferenceTest extends AbstractTestCase
             ['status' => 200, 'body' => json_encode(['access_token' => 'fake-bearer-token'])],
             ['status' => 200, 'body' => json_encode([
                 'purchase_units' => [['invoice_id' => $invoiceId, 'amount' => ['value' => '50.00', 'currency_code' => 'EUR']]],
-                'id'             => 'PAYPAL-ORDER-RESOURCE',
+                'id'             => 'PAYPAL-ORDERRESOURCE',
             ])],
             ['status' => 200, 'body' => json_encode([
                 'purchase_units' => [['payments' => ['captures' => [$capture]]]],
-                'id'             => 'PAYPAL-ORDER-RESOURCE',
+                'id'             => 'PAYPAL-ORDERRESOURCE',
             ])],
         ])]);
     }

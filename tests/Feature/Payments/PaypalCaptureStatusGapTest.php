@@ -23,7 +23,9 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
     {
         parent::setUp();
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'enable_online_payments']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_paypal_enabled']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
     }
@@ -57,7 +59,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-STATUS');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERSTATUS');
 
         /* Assert */
         self::assertTrue($response->isRedirect() || $response->statusCode() === 200);
@@ -82,7 +84,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-LOWER');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERLOWER');
 
         /* Assert */
         $this->assertDatabaseCount('ip_payments', 0);
@@ -107,7 +109,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-MIXED');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERMIXED');
 
         /* Assert */
         $this->assertDatabaseHas('ip_payments', ['invoice_id' => $invoiceId, 'payment_external_id' => 'CAP-MIXED', 'payment_amount' => '50.00']);
@@ -123,12 +125,12 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
             $this->orderDetailsResponse($invoiceId, '50.00'),
             ['status' => 200, 'body' => json_encode([
                 'purchase_units' => [['payments' => ['captures' => [['status' => 'PENDING', 'id' => 'CAP-NOREF']]]]],
-                'id'             => 'PAYPAL-ORDER-RESOURCE',
+                'id'             => 'PAYPAL-ORDERRESOURCE',
             ])],
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-NOREF');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERNOREF');
 
         /* Assert */
         $this->assertDatabaseCount('ip_payments', 0);
@@ -144,7 +146,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
         $invoiceId = $this->seedPayableInvoice();
 
         /* Act */
-        foreach (['ORDER-R1', 'ORDER-R2', 'ORDER-R3'] as $orderId) {
+        foreach (['ORDERR1', 'ORDERR2', 'ORDERR3'] as $orderId) {
             $this->mockPaypal([
                 $this->authResponse(),
                 $this->orderDetailsResponse($invoiceId, '50.00'),
@@ -164,7 +166,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
     {
         /* Arrange */
         $invoiceId = $this->seedPayableInvoice();
-        foreach (['ORDER-S1', 'ORDER-S2'] as $orderId) {
+        foreach (['ORDERS1', 'ORDERS2'] as $orderId) {
             $this->mockPaypal([
                 $this->authResponse(),
                 $this->orderDetailsResponse($invoiceId, '50.00'),
@@ -181,7 +183,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-S3');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERS3');
 
         /* Assert */
         $this->assertDatabaseCount('ip_payments', 1);
@@ -219,7 +221,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
                     'amount'     => ['value' => '50.00', 'currency_code' => 'EUR'],
                 ]]],
             ]],
-            'id' => 'PAYPAL-ORDER-RESOURCE',
+            'id' => 'PAYPAL-ORDERRESOURCE',
         ])];
     }
 
@@ -230,7 +232,7 @@ final class PaypalCaptureStatusGapTest extends AbstractTestCase
                 'invoice_id' => $invoiceId,
                 'amount'     => ['value' => $amount, 'currency_code' => 'EUR'],
             ]],
-            'id' => 'PAYPAL-ORDER-RESOURCE',
+            'id' => 'PAYPAL-ORDERRESOURCE',
         ])];
     }
 }

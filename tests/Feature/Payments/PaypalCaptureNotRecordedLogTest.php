@@ -24,7 +24,9 @@ final class PaypalCaptureNotRecordedLogTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'enable_online_payments']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_paypal_enabled']);
     }
 
     #[Test]
@@ -41,7 +43,7 @@ final class PaypalCaptureNotRecordedLogTest extends AbstractTestCase
         $offset  = is_file($logFile) ? filesize($logFile) : 0;
 
         /* Act */
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-LOG-1');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERLOG1');
 
         /* Assert: nothing booked, and exactly one reconciliation line that names the capture */
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-NOT-BOOKED']);
@@ -64,7 +66,7 @@ final class PaypalCaptureNotRecordedLogTest extends AbstractTestCase
         $offset  = is_file($logFile) ? filesize($logFile) : 0;
 
         /* Act */
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-LOG-2');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDERLOG2');
 
         /* Assert */
         $this->assertDatabaseHas('ip_payments', ['payment_external_id' => 'CAP-BOOKED']);
@@ -97,7 +99,7 @@ final class PaypalCaptureNotRecordedLogTest extends AbstractTestCase
     {
         return ['status' => 200, 'body' => json_encode([
             'purchase_units' => [['invoice_id' => $invoiceId, 'amount' => ['value' => $amount, 'currency_code' => 'EUR']]],
-            'id'             => 'PAYPAL-ORDER-RESOURCE',
+            'id'             => 'PAYPAL-ORDERRESOURCE',
         ])];
     }
 
@@ -110,7 +112,7 @@ final class PaypalCaptureNotRecordedLogTest extends AbstractTestCase
                 'id'         => $captureId,
                 'amount'     => ['value' => $amount, 'currency_code' => $currency],
             ]]]]],
-            'id' => 'PAYPAL-ORDER-RESOURCE',
+            'id' => 'PAYPAL-ORDERRESOURCE',
         ])];
     }
 }

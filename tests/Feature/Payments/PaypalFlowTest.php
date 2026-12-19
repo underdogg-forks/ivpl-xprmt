@@ -25,11 +25,16 @@ class PaypalFlowTest extends AbstractTestCase
 
         // Online payments and the PayPal gateway are enabled by default for every
         // test in this class. Tests that want them disabled set the setting to 0
-        // explicitly in Arrange.
+        // explicitly in Arrange. Use InsertOrIgnore + Update so the value is
+        // guaranteed regardless of state left by earlier tests.
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'enable_online_payments']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_paypal_enabled']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => 'EUR'], ['setting_key' => 'gateway_paypal_currency']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '1'], ['setting_key' => 'gateway_paypal_payment_method']);
     }
 
     #[Test]
@@ -152,7 +157,7 @@ class PaypalFlowTest extends AbstractTestCase
 
         $this->mockPaypal([
             $this->authResponse(),
-            ['status' => 201, 'body' => json_encode(['id' => 'PAYPAL-ORDER-123', 'status' => 'CREATED'])],
+            ['status' => 201, 'body' => json_encode(['id' => 'PAYPAL-ORDER123', 'status' => 'CREATED'])],
         ]);
 
         /* Act */
@@ -160,7 +165,7 @@ class PaypalFlowTest extends AbstractTestCase
 
         /* Assert: Error Semantics (C) */
         $json = json_decode($response->body(), true);
-        self::assertSame('PAYPAL-ORDER-123', $json['id'] ?? null);
+        self::assertSame('PAYPAL-ORDER123', $json['id'] ?? null);
         self::assertSame('CREATED', $json['status'] ?? null);
         self::assertArrayHasKey('csrf_token', $json);
 
@@ -182,7 +187,7 @@ class PaypalFlowTest extends AbstractTestCase
     public function it_refuses_create_order_when_online_payments_are_disabled(): void
     {
         /* Arrange */
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '0']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '0'], ['setting_key' => 'enable_online_payments']);
         $invoiceId = $this->seedPayableInvoice();
         $urlKey    = $this->databaseFetchOne('ip_invoices', ['invoice_id' => $invoiceId])['invoice_url_key'];
 
@@ -198,8 +203,7 @@ class PaypalFlowTest extends AbstractTestCase
     public function it_refuses_create_order_when_the_paypal_gateway_is_disabled(): void
     {
         /* Arrange */
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '0']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '0'], ['setting_key' => 'gateway_paypal_enabled']);
         $invoiceId = $this->seedPayableInvoice();
         $urlKey    = $this->databaseFetchOne('ip_invoices', ['invoice_id' => $invoiceId])['invoice_url_key'];
 
@@ -235,7 +239,7 @@ class PaypalFlowTest extends AbstractTestCase
     public function it_refuses_capture_payment_when_online_payments_are_disabled(): void
     {
         /* Arrange */
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '0']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '0'], ['setting_key' => 'enable_online_payments']);
         $invoiceId = $this->seedPayableInvoice();
         $this->mockPaypal([
             $this->authResponse(),
@@ -255,8 +259,7 @@ class PaypalFlowTest extends AbstractTestCase
     public function it_refuses_capture_payment_when_the_paypal_gateway_is_disabled(): void
     {
         /* Arrange */
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '0']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => '0'], ['setting_key' => 'gateway_paypal_enabled']);
         $invoiceId = $this->seedPayableInvoice();
         $this->mockPaypal([
             $this->authResponse(),
@@ -281,6 +284,8 @@ class PaypalFlowTest extends AbstractTestCase
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_testMode', 'setting_value' => '1']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
         $invoiceId          = $this->seedPayableInvoice();
         $paymentCountBefore = $this->databaseCount('ip_payments');
 
@@ -379,7 +384,7 @@ class PaypalFlowTest extends AbstractTestCase
         $paymentCountBefore          = $this->databaseCount('ip_payments');
 
         /* Act */
-        $response = $this->get('/guest/gateways/paypal/paypal_capture_payment/ORDER-1');
+        $response = $this->get('/guest/gateways/paypal/paypal_capture_payment/ORDER1');
 
         /* Assert: Error Semantics (C) */
         $this->assertResponseStatusCode($response, 404);
@@ -395,7 +400,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertResponseStatusCode($response2, 404);
 
         /* Assert: Idempotency (E) */
-        $response3 = $this->get('/guest/gateways/paypal/paypal_capture_payment/ORDER-1');
+        $response3 = $this->get('/guest/gateways/paypal/paypal_capture_payment/ORDER1');
         $this->assertResponseStatusCode($response3, 404);
     }
 
@@ -415,7 +420,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-1');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER1');
 
         /* Assert: Error Semantics (C) */
         self::assertTrue($response->isRedirect() || $response->statusCode() === 200);
@@ -434,7 +439,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertSame('50.00', $payment['payment_amount']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-1');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER1');
         self::assertTrue($response2->isRedirect() || $response2->statusCode() === 200);
     }
 
@@ -454,7 +459,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-2');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER2');
 
         /* Assert: no money is booked for funds that have not settled */
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-PENDING']);
@@ -492,7 +497,7 @@ class PaypalFlowTest extends AbstractTestCase
         $paymentBefore = $this->databaseCount('ip_payments');
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-4');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER4');
 
         /* Assert: Business Logic (A) */
         self::assertSame('Payment failed. Please try again.', $response->sessionValue('alert_error'));
@@ -502,7 +507,7 @@ class PaypalFlowTest extends AbstractTestCase
         self::assertSame($paymentBefore, $this->databaseCount('ip_payments'));
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-4');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER4');
         self::assertSame('Payment failed. Please try again.', $response2->sessionValue('alert_error'));
     }
 
@@ -518,7 +523,7 @@ class PaypalFlowTest extends AbstractTestCase
             $this->orderDetailsResponse($invoiceId, '50.00'),
             $this->captureResponse(['invoice_id' => $invoiceId, 'amount' => '50.00', 'capture_id' => 'CAP-LATER'], 'PENDING'),
         ]);
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-3');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER3');
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-LATER']);
 
         $this->mockPaypal([
@@ -528,7 +533,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-3');
+        $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER3');
 
         /* Assert */
         $payment = $this->databaseFetchOne('ip_payments', ['payment_external_id' => 'CAP-LATER']);
@@ -554,7 +559,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-3');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER3');
 
         /* Assert: Business Logic (A) */
         $this->assertDatabaseCount('ip_payments', 1, ['payment_external_id' => 'CAP-DUP']);
@@ -572,7 +577,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertSame('50.00', $payment['payment_amount']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-3');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER3');
         $this->assertDatabaseCount('ip_payments', 1, ['payment_external_id' => 'CAP-DUP']);
     }
 
@@ -592,7 +597,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-4');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER4');
 
         /* Assert: Business Logic (A) */
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-ALREADY-PAID']);
@@ -609,7 +614,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertSame('0.00', $amounts['invoice_balance']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-4');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER4');
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-ALREADY-PAID']);
     }
 
@@ -629,7 +634,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-5');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER5');
 
         /* Assert: Business Logic (A) */
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-BAD-CCY']);
@@ -646,7 +651,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertSame('EUR', $currencySetting['setting_value']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-5');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER5');
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-BAD-CCY']);
     }
 
@@ -666,7 +671,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-6');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER6');
 
         /* Assert: Business Logic (A) */
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-SHORT']);
@@ -683,7 +688,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertSame('50.00', $amounts['invoice_balance']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-6');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER6');
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-SHORT']);
     }
 
@@ -706,7 +711,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-9');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER9');
 
         /* Assert: Business Logic (A) — funds are never recorded against either invoice */
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-INVOICE-MISMATCH']);
@@ -724,7 +729,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertDatabaseHas('ip_invoice_amounts', ['invoice_id' => $otherInvoiceId, 'invoice_balance' => '50.00']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-9');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER9');
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-INVOICE-MISMATCH']);
     }
 
@@ -746,7 +751,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-10');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER10');
 
         /* Assert: Business Logic (A) */
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-POST-CAPTURE-CCY']);
@@ -764,7 +769,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertSame('50.00', $amounts['invoice_balance']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-10');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER10');
         $this->assertDatabaseMissing('ip_payments', ['payment_external_id' => 'CAP-POST-CAPTURE-CCY']);
     }
 
@@ -790,12 +795,12 @@ class PaypalFlowTest extends AbstractTestCase
                         ]],
                     ],
                 ]],
-                'id' => 'PAYPAL-ORDER-DECLINED',
+                'id' => 'PAYPAL-ORDERDECLINED',
             ])],
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-7');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER7');
 
         /* Assert: Business Logic (A) */
         $this->assertDatabaseMissing('ip_payments', ['invoice_id' => $invoiceId]);
@@ -813,7 +818,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertSame($invoiceId, (int) $merchantResponse['invoice_id']);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-7');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER7');
         $this->assertDatabaseMissing('ip_payments', ['invoice_id' => $invoiceId]);
     }
 
@@ -834,7 +839,7 @@ class PaypalFlowTest extends AbstractTestCase
         ]);
 
         /* Act */
-        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-8');
+        $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER8');
 
         /* Assert: Error Semantics (C) */
         self::assertSame('Invoice Not Found', $response->sessionValue('alert_error'));
@@ -858,7 +863,7 @@ class PaypalFlowTest extends AbstractTestCase
         $this->assertNotNull($draftInvoice);
 
         /* Assert: Idempotency (E) */
-        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER-8');
+        $response2 = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER8');
         self::assertSame('Invoice Not Found', $response2->sessionValue('alert_error'));
     }
 
@@ -913,7 +918,7 @@ class PaypalFlowTest extends AbstractTestCase
                     ]],
                 ],
             ]],
-            'id' => 'PAYPAL-ORDER-RESOURCE',
+            'id' => 'PAYPAL-ORDERRESOURCE',
         ])];
     }
 
@@ -929,7 +934,7 @@ class PaypalFlowTest extends AbstractTestCase
                 'invoice_id' => $invoiceId,
                 'amount'     => ['value' => $amount, 'currency_code' => $currency],
             ]],
-            'id' => 'PAYPAL-ORDER-RESOURCE',
+            'id' => 'PAYPAL-ORDERRESOURCE',
         ])];
     }
 }
