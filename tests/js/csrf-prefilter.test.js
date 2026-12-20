@@ -49,15 +49,22 @@ function loadPrefilter(tokenValue = "tok123") {
 
     assert.equal(typeof prefilter, "function", "scripts.js must register an ajaxPrefilter");
 
-    return prefilter;
+    // The prefilter also sets the token as a request header on the jqXHR it is handed; the recorder returns what it set.
+    return (options) => {
+        const headers = {};
+        prefilter(options, options, { setRequestHeader: (name, value) => { headers[name] = value; } });
+
+        return headers;
+    };
 }
 
 test("prefilter: appends the token to an existing urlencoded body", () => {
     const options = { type: "POST", data: "filter_query=abc" };
 
-    loadPrefilter()(options);
+    const headers = loadPrefilter()(options);
 
     assert.equal(options.data, "filter_query=abc&_ip_csrf=tok123");
+    assert.deepEqual(headers, { "X-_ip_csrf": "tok123" });
 });
 
 test("prefilter: an empty body becomes the bare token pair, never a query-string fragment", () => {
@@ -91,7 +98,27 @@ test("prefilter: a FormData body keeps its fields and gains the token as a field
 test("prefilter: GET requests are left alone", () => {
     const options = { type: "GET", data: "q=1" };
 
-    loadPrefilter()(options);
+    const headers = loadPrefilter()(options);
 
     assert.equal(options.data, "q=1");
+    assert.deepEqual(headers, {}, "a GET carries no token header");
+});
+
+test("prefilter: a page without a token sends neither the header nor a field", () => {
+    const options = { type: "POST", data: "a=1" };
+
+    const headers = loadPrefilter("undefined")(options);
+
+    assert.equal(options.data, "a=1");
+    assert.deepEqual(headers, {});
+});
+
+test("prefilter: a FormData body that already carries the token is not given a second one", () => {
+    const form = new FormData();
+    form.append("_ip_csrf", "from-the-form");
+    const options = { type: "POST", data: form, processData: false, contentType: false };
+
+    loadPrefilter()(options);
+
+    assert.deepEqual(options.data.getAll("_ip_csrf"), ["from-the-form"]);
 });
