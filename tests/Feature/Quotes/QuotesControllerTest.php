@@ -144,6 +144,36 @@ class QuotesControllerTest extends AbstractTestCase
         $this->assertDatabaseHas('ip_quotes', ['quote_id' => $keep]);
     }
 
+    #[Test]
+    public function it_redirects_a_delete_straight_to_the_quote_list(): void
+    {
+        /* Arrange */
+        $id = $this->seedQuote(['client_id' => $this->seedClient(), 'quote_number' => 'QUO-DEL-0003']);
+
+        /* Act */
+        $response = $this->post('/quotes/delete/' . $id, []);
+
+        /* Assert: one redirect to the list itself, so a flash message survives until the list renders */
+        $this->assertResponseRedirectsToRoute($response, 'quotes/status/all');
+        $this->assertDatabaseMissing('ip_quotes', ['quote_id' => $id]);
+    }
+
+    #[Test]
+    public function it_shows_a_flash_alert_on_the_quote_list(): void
+    {
+        /* Arrange: a flash message set by the previous request, as a delete leaves it */
+        $this->sessionData['alert_error'] = 'Flash probe quote 7Q';
+        $this->sessionData['__ci_vars']   = ['alert_error' => 'new'];
+
+        /* Act */
+        $response = $this->get('/quotes/status/all');
+
+        /* Assert */
+        $this->assertResponseOk($response);
+        $this->assertResponseBodyContains($response, 'alert-danger');
+        $this->assertResponseBodyContains($response, 'Flash probe quote 7Q');
+    }
+
     // -------------------------------------------------------------------------
     // Delete — CSRF regression (#1694)
     // -------------------------------------------------------------------------
