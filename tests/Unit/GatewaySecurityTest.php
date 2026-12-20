@@ -35,6 +35,7 @@ class GatewaySecurityTest extends TestCase
     {
         require_once ROOT_PATH . '/application/helpers/echo_helper.php';
         require_once ROOT_PATH . '/application/helpers/settings_helper.php';
+        require_once ROOT_PATH . '/application/helpers/trans_helper.php';
         require_once ROOT_PATH . '/vendor/pocketarc/codeigniter/system/helpers/url_helper.php';
 
         $this->security = new class () {
@@ -200,8 +201,18 @@ class GatewaySecurityTest extends TestCase
 
             public object $mdl_settings;
 
+            public object $lang;
+
             public function __construct()
             {
+                // The Stripe view translates the message it shows when the checkout request is refused.
+                $this->lang = new class () {
+                    public function line(string $key): string
+                    {
+                        return $key;
+                    }
+                };
+
                 $this->config = new class () {
                     public function site_url(string $uri = '', ?string $protocol = null): string
                     {
