@@ -4,6 +4,7 @@ namespace Tests\Feature\Core;
 
 use Mailer;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
@@ -23,6 +24,14 @@ class MailerControllerTest extends AbstractTestCase
         parent::setUp();
         $this->actingAsAdmin();
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'email_send_method', 'setting_value' => 'phpmail']);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function documentRoutes(): array
+    {
+        return ['invoice' => ['invoice'], 'quote' => ['quote']];
     }
 
     // -------------------------------------------------------------------------
@@ -103,6 +112,27 @@ class MailerControllerTest extends AbstractTestCase
             $response->contains('email') || $response->contains('template') || $response->contains('invoice'),
             'Mailer form must contain email/template controls for the invoice'
         );
+    }
+
+    #[Test]
+    #[DataProvider('documentRoutes')]
+    public function it_declares_the_email_preview_iframe_with_an_empty_sandbox(string $kind): void
+    {
+        /* Arrange: the preview renders the template through srcdoc, so it needs no origin of its own and no permission at all */
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'smtp_host', 'setting_value' => 'smtp.example.com']);
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'smtp_port', 'setting_value' => '587']);
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'smtp_username', 'setting_value' => 'user']);
+        $clientId   = $this->seedClient(['client_email' => 'client@example.com']);
+        $documentId = $kind === 'invoice' ? $this->seedInvoice($clientId) : $this->seedQuote($clientId);
+
+        /* Act */
+        $response = $this->get("/mailer/{$kind}/{$documentId}");
+
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        self::assertSame(1, preg_match('/<iframe\s[^>]*id="email-template-preview"[^>]*>/', $response->body(), $iframe), 'The preview iframe must be on the page.');
+        self::assertMatchesRegularExpression('/\ssandbox=""/', $iframe[0], 'sandbox must be empty: the most restrictive value.');
+        self::assertStringNotContainsString('allow-', $iframe[0], 'No sandbox permission may be granted to a rendered template.');
     }
 
     #[Test]
