@@ -7,6 +7,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
+use Tests\Concerns\PerformsCsrfProtectedRequests;
+use Tests\Concerns\RecordsSmtpEnvelope;
 
 /**
  * Mailer controller — application/modules/mailer/controllers/Mailer.php.
@@ -18,6 +20,16 @@ use Tests\AbstractTestCase;
 #[CoversClass(Mailer::class)]
 class MailerControllerTest extends AbstractTestCase
 {
+    use PerformsCsrfProtectedRequests;
+    use RecordsSmtpEnvelope;
+
+    protected function tearDown(): void
+    {
+        $this->stopSmtpRecorder();
+
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -198,6 +210,51 @@ class MailerControllerTest extends AbstractTestCase
         /* Assert */
         self::assertTrue($response->isRedirect(), 'Unauthenticated request must redirect to login.');
         $this->assertResponseBodyNotContains($response, 'INV-MAIL-SECRET');
+    }
+
+    // -------------------------------------------------------------------------
+    // Send — the recipient list
+    // -------------------------------------------------------------------------
+
+    #[Test]
+    public function it_sends_an_invoice_to_every_address_of_a_list_typed_with_spaces(): void
+    {
+        /* Arrange: the client form accepts "a, b" (valid_emails) */
+        $this->startSmtpRecorder();
+        $clientId  = $this->seedClient(['client_email' => 'first@legit.test, second@legit.test']);
+        $invoiceId = $this->seedInvoice($clientId);
+
+        /* Act */
+        $response = $this->postWithValidCsrfToken('/mailer/send_invoice/' . $invoiceId, [
+            'subject' => 'Invoice', 'body' => 'Please pay.', 'cc' => '', 'bcc' => '', 'pdf_template' => '',
+        ]);
+
+        /* Assert: sent to both, back on the invoice, and marked as sent */
+        $this->assertResponseRedirectsToRoute($response, 'invoices/view/' . $invoiceId);
+        $to = array_map('strtolower', $this->recordedEnvelope()['to']);
+        self::assertContains('first@legit.test', $to);
+        self::assertContains('second@legit.test', $to);
+        $this->assertDatabaseHas('ip_invoices', ['invoice_id' => $invoiceId, 'invoice_status_id' => 2]);
+    }
+
+    #[Test]
+    public function it_returns_to_the_form_and_sends_nothing_for_a_client_without_an_email_address(): void
+    {
+        /* Arrange: the column can hold NULL (imported clients) */
+        $this->startSmtpRecorder();
+        $clientId  = $this->seedClient(['client_email' => null]);
+        $invoiceId = $this->seedInvoice($clientId);
+
+        /* Act */
+        $response = $this->postWithValidCsrfToken('/mailer/send_invoice/' . $invoiceId, [
+            'subject' => 'Invoice', 'body' => 'Please pay.', 'cc' => '', 'bcc' => '', 'pdf_template' => '',
+        ]);
+
+        /* Assert: no error page, nothing sent, the invoice is still a draft */
+        $this->assertResponseHasNoPhpErrors($response);
+        $this->assertResponseRedirectsToRoute($response, 'mailer/invoice/' . $invoiceId);
+        self::assertSame([], $this->recordedEnvelope()['to']);
+        $this->assertDatabaseHas('ip_invoices', ['invoice_id' => $invoiceId, 'invoice_status_id' => 1]);
     }
 
     protected function seedQuote(int $clientId): int
