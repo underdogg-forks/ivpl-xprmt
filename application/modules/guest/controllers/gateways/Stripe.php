@@ -130,6 +130,14 @@ class Stripe extends Base_Controller
             $session = $this->stripeClient()->checkout->sessions->retrieve($checkout_session_id);
 
             // Debug logging
+
+            // Reject test-mode Stripe sessions: do not settle real invoices
+            // against sandbox/test payments. livemode=false means test mode.
+            if ( ! (bool) $session->livemode) {
+                log_message('warning', __CLASS__ . '::' . __FUNCTION__ . ' - Rejected test-mode Stripe callback for checkout session' . sanitize_for_logging($checkout_session_id));
+                $this->session->set_flashdata('alert_error', trans('online_payment_test_mode_rejected'));
+                redirect('guest/view/invoices');
+            }
             log_message('debug', __CLASS__ . '::' . __FUNCTION__ . ' reached, status: ' . $session->status . ' payment_status: ' . $session->payment_status . ', checkout_session_id: ' . sanitize_for_logging($checkout_session_id));
 
             // Determine which invoice we’re dealing with
