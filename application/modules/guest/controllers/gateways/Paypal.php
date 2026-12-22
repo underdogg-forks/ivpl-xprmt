@@ -42,6 +42,13 @@ class Paypal extends Base_Controller
             show_404();
         }
 
+        // Reject sandbox/test-mode PayPal: do not create orders for real invoices
+        // against sandbox credentials.
+        if ((int) get_setting('gateway_paypal_testMode') === 1) {
+            log_message('warning', __CLASS__ . '::' . __FUNCTION__ . ' - Rejected test-mode PayPal order creation for invoice key' . sanitize_for_logging($invoice_url_key));
+            show_404();
+        }
+
         // Refuse to create an order when online payments or this gateway are disabled.
         if ( ! $this->_gatewayAvailable()) {
             show_404();
@@ -455,6 +462,14 @@ class Paypal extends Base_Controller
      */
     private function _capture_preflight_error(string $order_id, ?string &$validated_invoice_id = null): ?string
     {
+
+        // Reject sandbox/test-mode PayPal captures against real invoices:
+        // testMode=true means sandbox credentials were used; do not settle
+        // real invoices with test payments.
+        if ((int) get_setting('gateway_paypal_testMode') === 1) {
+            log_message('warning', __CLASS__ . '::' . __FUNCTION__ . ' - Rejected test-mode PayPal capture for order' . sanitize_for_logging($order_id));
+            return trans('online_payment_test_mode_rejected');
+        }
         $response = $this->paypal()->showOrderDetails($order_id);
 
         if ( ! $response['status']) {

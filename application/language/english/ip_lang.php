@@ -404,6 +404,7 @@ $lang = [
     'number_format_compact_point'                   => '1000000.00 (Compact format with decimal point)',
     'number_format_compact_comma'                   => '1000000,00 (Compact format with decimal comma)',
     'online_payment_already_processed'              => 'This payment has already been processed and recorded.',
+    'online_payment_test_mode_rejected'   => 'This payment was made in test mode and cannot be applied to a real invoice.',
     'online_payment_error'                          => 'Payment system error detected! If this message persists, please contact us.',
     'online_payment_failed'                         => 'Payment failed',
     'online_payment_incomplete'                     => 'Payment was not completed. %s session status: %s', // 1st param is the operator, ex. stripe (ready for paypal & others)
