@@ -389,7 +389,7 @@ class GatewayPaymentRaceTest extends AbstractTestCase
             'currency'            => 'eur',
             'amount_total'        => $amountTotalMinor,
             'amount_received'     => $amountTotalMinor,
-            'livemode'            => false,
+            'livemode'            => true,
         ])];
 
         return [

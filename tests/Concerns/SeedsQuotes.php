@@ -25,6 +25,7 @@ trait SeedsQuotes
             'invoice_group_id'   => 1,
             'quote_status_id'    => 2,
             'quote_date_created' => date('Y-m-d'),
+            'quote_date_modified' => date('Y-m-d H:i:s'),
             'quote_date_expires' => date('Y-m-d', strtotime('+30 days')),
             'quote_number'       => 'QUO-' . time() . '-' . random_int(100, 999),
             'quote_url_key'      => bin2hex(random_bytes(16)),

@@ -17,6 +17,8 @@ class EncryptionKeyLoadingTest extends TestCase
 
     private mixed $previousEncryptionKey = null;
 
+    private mixed $previousGetenvEncryptionKey = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -25,9 +27,10 @@ class EncryptionKeyLoadingTest extends TestCase
         require_once ROOT_PATH . '/application/libraries/Crypt.php';
         require_once ROOT_PATH . '/bootstrap/kernel.php';
 
-        $this->key                   = random_bytes(32);
-        $this->hadEncryptionKey      = array_key_exists('ENCRYPTION_KEY', $_ENV);
-        $this->previousEncryptionKey = $_ENV['ENCRYPTION_KEY'] ?? null;
+        $this->key                       = random_bytes(32);
+        $this->hadEncryptionKey          = array_key_exists('ENCRYPTION_KEY', $_ENV);
+        $this->previousEncryptionKey     = $_ENV['ENCRYPTION_KEY'] ?? null;
+        $this->previousGetenvEncryptionKey = getenv('ENCRYPTION_KEY');
     }
 
     protected function tearDown(): void
@@ -36,6 +39,11 @@ class EncryptionKeyLoadingTest extends TestCase
             $_ENV['ENCRYPTION_KEY'] = $this->previousEncryptionKey;
         } else {
             unset($_ENV['ENCRYPTION_KEY']);
+        }
+        if ($this->previousGetenvEncryptionKey === false) {
+            putenv('ENCRYPTION_KEY');
+        } else {
+            putenv('ENCRYPTION_KEY=' . $this->previousGetenvEncryptionKey);
         }
 
         parent::tearDown();
@@ -62,8 +70,14 @@ class EncryptionKeyLoadingTest extends TestCase
         self::assertSame($_ENV['ENCRYPTION_KEY'], env('ENCRYPTION_KEY'));
 
         // getenv() does NOT find it (Dotenv never calls putenv())
-        // This is the root cause of the original bug
-        self::assertFalse(getenv('ENCRYPTION_KEY'));
+        // This is the root cause of the original bug.
+        // Drop the variable from the process environment first so the test
+        // is hermetic even when ENCRYPTION_KEY is exported into the shell.
+        putenv('ENCRYPTION_KEY');
+        self::assertEmpty(getenv('ENCRYPTION_KEY'));
+
+        // Restore it in $_ENV only, simulating what Dotenv does.
+        $_ENV['ENCRYPTION_KEY'] = 'base64:' . base64_encode($this->key);
 
         // Crypt::encode/decode must use the key from $_ENV via env()
         $crypt     = new Crypt();

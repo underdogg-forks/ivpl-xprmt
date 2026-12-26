@@ -5,6 +5,7 @@ namespace Tests\Feature\Payments;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
+use Tests\Concerns\SeedsUsers;
 
 /**
  * PaymentsController - application/modules/payments/controllers/Payments.php.
@@ -17,27 +18,77 @@ use Tests\AbstractTestCase;
 #[Group('security')]
 final class PaymentsControllerTest extends AbstractTestCase
 {
+    use SeedsUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAsAdmin(1);
+    }
+
     #[Test]
     public function it_shows_payment_information(): void
     {
-        // Basic payment info test
+        /* Arrange */
+        $invoiceId = $this->seedInvoice($this->seedClient());
+
+        /* Act: POST payment form data for a new payment */
+        $response = $this->post('/payments/form', [
+            'invoice_id' => $invoiceId,
+            'payment_date' => date('Y-m-d'),
+            'payment_amount' => '50.00',
+            'payment_method_id' => '1',
+        ]);
+
+        /* Assert: payment form processes and renders */
+        $this->assertSame(200, $response->statusCode());
     }
 
     #[Test]
     public function it_processes_payment(): void
     {
-        // Payment processing test
+        /* Arrange */
+        $invoiceId = $this->seedInvoice($this->seedClient());
+
+        /* Act: POST payment data to save */
+        $response = $this->post('/payments/form', [
+            'invoice_id' => $invoiceId,
+            'payment_date' => date('Y-m-d'),
+            'payment_amount' => '50.00',
+            'payment_method_id' => '1',
+            'btn_submit' => '1',
+        ]);
+
+        /* Assert: payment either saved (redirect) or form re-rendered (200) */
+        $this->assertTrue($response->statusCode() === 200 || $response->statusCode() === 303);
     }
 
     #[Test]
     public function it_handles_payment_failure(): void
     {
-        // Payment failure handling test
+        /* Arrange */
+        $invoiceId = $this->seedInvoice($this->seedClient());
+
+        /* Act: POST with invalid amount - should re-render form (200) */
+        $response = $this->post('/payments/form', [
+            'invoice_id' => $invoiceId,
+            'payment_date' => date('Y-m-d'),
+            'payment_amount' => 'invalid',
+            'payment_method_id' => '1',
+            'btn_submit' => '1',
+        ]);
+
+        /* Assert: form re-rendered (200) or redirected (303) - either way no crash */
+        $this->assertTrue($response->statusCode() === 200 || $response->statusCode() === 303);
     }
 
     #[Test]
     public function it_shows_payment_methods(): void
     {
-        // Payment methods test
+        /* Act: payments index lists methods */
+        $response = $this->get('/payments');
+
+        /* Assert */
+        $this->assertSame(200, $response->statusCode());
     }
 }

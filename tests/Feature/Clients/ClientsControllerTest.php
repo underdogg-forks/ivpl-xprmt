@@ -5,6 +5,7 @@ namespace Tests\Feature\Clients;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
+use Tests\Concerns\SeedsUsers;
 
 /**
  * ClientsController - application/modules/clients/controllers/Clients.php.
@@ -17,27 +18,75 @@ use Tests\AbstractTestCase;
 #[Group('security')]
 final class ClientsControllerTest extends AbstractTestCase
 {
+    use SeedsUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAsAdmin(1);
+    }
+
     #[Test]
     public function it_shows_a_client(): void
     {
-        // Basic client view test
+        /* Arrange */
+        $clientId = $this->seedClient();
+
+        /* Act */
+        $response = $this->get('/clients/view/' . $clientId);
+
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'client');
     }
 
     #[Test]
     public function it_edits_a_client(): void
     {
-        // Client edit test
+        /* Arrange */
+        $clientId = $this->seedClient();
+
+        /* Act */
+        $response = $this->post('/clients/form/' . $clientId, [
+            'client_name' => 'Updated Client Name',
+            'client_address' => '123 Updated St',
+            'client_city' => 'Updated City',
+            'client_state' => 'US',
+            'client_zip' => '12345',
+            'client_country' => 'US',
+            'client_phone' => '555-1234',
+            'client_fax' => '',
+            'client_website' => '',
+            'client_tax_id' => '',
+            'client_currency' => 'USD',
+        ]);
+
+        /* Assert */
+        $this->assertSame(303, $response->statusCode());
+        $this->assertDatabaseHas('ip_clients', ['client_id' => $clientId, 'client_name' => 'Updated Client Name']);
     }
 
     #[Test]
     public function it_deletes_a_client(): void
     {
-        // Client delete test
+        /* Arrange */
+        $clientId = $this->seedClient();
+
+        /* Act */
+        $response = $this->post('/clients/delete/' . $clientId, []);
+
+        /* Assert */
+        $this->assertSame(303, $response->statusCode());
+        $this->assertDatabaseMissing('ip_clients', ['client_id' => $clientId]);
     }
 
     #[Test]
     public function it_refuses_invalid_client_access(): void
     {
-        // Client access refusal test
+        /* Arrange */
+        $response = $this->get('/clients/view/999999999');
+
+        /* Assert: non-existent client returns 404 */
+        $this->assertSame(404, $response->statusCode());
     }
 }

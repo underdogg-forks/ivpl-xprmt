@@ -276,16 +276,14 @@ class PaypalFlowTest extends AbstractTestCase
     }
 
     #[Test]
-    public function it_records_test_mode_settlement_when_both_test_mode_and_gateway_are_enabled(): void
+    public function it_rejects_test_mode_settlement_when_test_mode_is_enabled(): void
     {
-        /* Arrange: test mode on AND gateway enabled — test settlement is allowed */
+        /* Arrange: test mode on AND gateway enabled — test settlement is rejected */
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_testMode', 'setting_value' => '1']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_currency', 'setting_value' => 'EUR']);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_payment_method', 'setting_value' => '1']);
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'enable_online_payments', 'setting_value' => '1']);
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_paypal_enabled', 'setting_value' => '1']);
         $invoiceId          = $this->seedPayableInvoice();
         $paymentCountBefore = $this->databaseCount('ip_payments');
 
@@ -298,10 +296,14 @@ class PaypalFlowTest extends AbstractTestCase
         /* Act */
         $response = $this->post('/guest/gateways/paypal/paypal_capture_payment/ORDER1');
 
-        /* Assert: test-mode settlement recorded because both are explicitly enabled */
-        $this->assertTrue($response->isRedirect() || $response->statusCode() === 200);
-        $this->assertDatabaseHas('ip_payments', ['invoice_id' => $invoiceId, 'payment_external_id' => 'CAP-TEST-OK']);
-        $this->assertSame($paymentCountBefore + 1, $this->databaseCount('ip_payments'));
+        /* Assert: test-mode settlement rejected — no payment recorded */
+        $this->assertSame(200, $response->statusCode());
+        $this->assertSame($paymentCountBefore, $this->databaseCount('ip_payments'));
+        $this->assertDatabaseMissing('ip_payments', ['invoice_id' => $invoiceId, 'payment_external_id' => 'CAP-TEST-OK']);
+        self::assertSame(
+            'This payment was made in test mode and cannot be applied to a real invoice.',
+            $response->sessionValue('alert_error')
+        );
     }
 
     #[Test]
