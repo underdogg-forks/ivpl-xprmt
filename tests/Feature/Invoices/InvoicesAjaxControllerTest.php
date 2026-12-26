@@ -195,8 +195,6 @@ class InvoicesAjaxControllerTest extends AbstractTestCase
         $this->assertDatabaseMissing('ip_invoice_items', ['invoice_id' => $invoiceId]);
     }
 
-    #[Test]
-
     // -------------------------------------------------------------------------
     // change_user() / change_client()
     // -------------------------------------------------------------------------
