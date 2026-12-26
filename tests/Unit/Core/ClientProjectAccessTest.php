@@ -4,6 +4,7 @@ namespace Tests\Unit\Core;
 
 use PHPUnit\Framework\Attributes\Test;
 use Tests\AbstractTestCase;
+use Tests\Concerns\SeedsUsers;
 use Tests\Concerns\UsesCodeIgniterModels;
 
 /**
@@ -14,6 +15,7 @@ use Tests\Concerns\UsesCodeIgniterModels;
  */
 final class ClientProjectAccessTest extends AbstractTestCase
 {
+    use SeedsUsers;
     use UsesCodeIgniterModels;
 
     protected function tearDown(): void
