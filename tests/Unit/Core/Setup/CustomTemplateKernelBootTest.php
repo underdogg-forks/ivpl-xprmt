@@ -102,6 +102,7 @@ class CustomTemplateKernelBootTest extends TestCase
 
         $code = $envCode
             . 'require ' . var_export($repoRoot . '/bootstrap/kernel.php', true) . ';'
+            . 'require ' . var_export($repoRoot . '/bootstrap/constants.php', true) . ';'
             . 'echo defined(' . var_export($constant, true) . ') ? constant(' . var_export($constant, true) . ') : "__missing__";';
 
         $output = [];
