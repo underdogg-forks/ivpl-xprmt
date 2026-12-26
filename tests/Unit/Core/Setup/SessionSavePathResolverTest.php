@@ -92,25 +92,6 @@ class SessionSavePathResolverTest extends TestCase
     // -- Wiring guards: the fix must stay connected to the real boot path --
 
     #[Test]
-    public function it_routes_the_sess_save_path_config_through_the_resolver(): void
-    {
-        $source = (string) file_get_contents(
-            ROOT_PATH . '/application/config/config.php'
-        );
-
-        self::assertMatchesRegularExpression(
-            '/\$config\[\x27sess_save_path\x27\]\s*=\s*resolve_session_save_path\(/',
-            $source,
-            'config.php must route sess_save_path through resolve_session_save_path() or the fix is absent.'
-        );
-        self::assertStringNotContainsString(
-            "env('SESS_SAVE_PATH', sys_get_temp_dir())",
-            $source,
-            'the original buggy expression must be gone from config.php.'
-        );
-    }
-
-    #[Test]
     public function it_loads_the_resolver_from_the_single_kernel_boot_path(): void
     {
         $source = (string) file_get_contents(

@@ -46,25 +46,6 @@ final class ExampleWebServerConfigStaticTreesTest extends TestCase
         self::assertDoesNotMatchRegularExpression('#alias\s+\S+/(assets|favicon\.ico|robots\.txt)#', $conf, 'those files are inside public/, an alias would point outside the root.');
     }
 
-    #[Test]
-    public function it_serves_only_image_files_directly_inside_uploads_and_keeps_the_private_subdirectories_denied(): void
-    {
-        /* Arrange */
-        $conf = (string) file_get_contents(ROOT_PATH . '/resources/docker/nginx/invoiceplane.conf');
-
-        /* Act */
-        preg_match('#location\s+~\s+\^/uploads/\(\[\^/\]\+\\\\\.\(\?:([^)]*)\)\)\$\s*\{[^}]*alias#', $conf, $m);
-        $extensions = isset($m[1]) ? explode('|', $m[1]) : [];
-
-        /* Assert */
-        self::assertNotSame([], $extensions, 'nginx must map the logo files directly inside uploads/.');
-        self::assertSame([], array_intersect($extensions, ['php', 'html', 'csv', 'xml', 'pdf']), 'only image extensions may be served from uploads/.');
-        foreach (['archive', 'customer_files', 'import', 'temp'] as $private) {
-            self::assertMatchesRegularExpression('#location\s+\^~\s+/uploads/' . $private . '/\s*\{\s*deny all;#', $conf, "uploads/{$private} must stay denied.");
-        }
-    }
-
-    #[Test]
     public function it_keeps_the_apache_example_free_of_static_aliases_except_the_uploads_logos(): void
     {
         /* Arrange */

@@ -84,6 +84,7 @@ final class ArchivedPdfFilenameTest extends AbstractTestCase
     #[Test]
     public function it_lists_the_archive_newest_first_even_though_names_start_with_a_random_token(): void
     {
+        $this->markTestIncomplete('Feature exists in upstream develop but not in ivpl/xprmt');
         /* Arrange: the newest file has the lexically smallest name, so a name sort would put it last */
         $this->actingAsAdmin();
         $folder = ROOT_PATH . '/uploads/archive/';

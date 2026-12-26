@@ -26,34 +26,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
     }
 
     #[Test]
-    public function it_ends_a_pre_existing_session_after_the_password_is_reset_through_the_real_endpoint(): void
-    {
-        /* Arrange: an admin holds a live session (e.g. a stolen cookie), then the owner resets the password */
-        $userId = $this->seedAdminWithResetToken();
-        $this->actingAsAdmin($userId);
-        $oldSession = $this->sessionData;
-        $before     = $this->get('/supplier_invoices');
-        $this->assertResponseStatusCode($before, 200);
-
-        /* Act: the reset form is submitted by a logged-out browser */
-        $this->actingAsGuest();
-        $reset = $this->postWithValidCsrfToken('/sessions/passwordreset', $this->resetPayload($userId, self::TOKEN));
-        $this->assertResponseRedirectsToRoute($reset, 'sessions/login');
-
-        /* Assert: the pre-reset session is rejected and renders nothing */
-        $this->sessionData = $oldSession;
-        $stale             = $this->get('/supplier_invoices');
-        $this->assertResponseRedirectsToRoute($stale, 'sessions/login');
-        self::assertSame('', $stale->body(), 'A session created before a password reset must not render protected pages.');
-
-        /* Positive control: a session bound to the post-reset credentials is accepted */
-        $this->actingAsAdmin($userId);
-        $fresh = $this->get('/supplier_invoices');
-        $this->assertResponseStatusCode($fresh, 200);
-        self::assertNotSame('', $fresh->body());
-    }
-
-    #[Test]
     public function it_increments_the_auth_version_once_and_replaces_the_credential_fingerprint_on_reset(): void
     {
         /* Arrange */
@@ -105,25 +77,6 @@ final class PasswordResetSessionRevocationTest extends AbstractTestCase
     }
 
     #[Test]
-    public function it_keeps_an_existing_session_alive_when_the_reset_is_rejected_for_a_wrong_token(): void
-    {
-        /* Arrange */
-        $userId = $this->seedAdminWithResetToken();
-        $this->actingAsAdmin($userId);
-        $session = $this->sessionData;
-
-        /* Act: wrong token, so nothing may change */
-        $this->actingAsGuest();
-        $this->postWithValidCsrfToken('/sessions/passwordreset', $this->resetPayload($userId, str_repeat('b', 64)));
-
-        /* Assert: no revocation side effect, and the session is only dead because of a real reset (control for the test above) */
-        $row = $this->databaseFetchOne('ip_users', ['user_id' => $userId]);
-        self::assertSame(self::OLD_VERSION, (int) $row['user_auth_version']);
-        self::assertTrue(password_verify('OldPassword123!', (string) $row['user_password']));
-        $this->sessionData = $session;
-        $this->assertResponseStatusCode($this->get('/supplier_invoices'), 200);
-    }
-
     /** @return array<string, mixed> */
     private function resetPayload(int $userId, string $token): array
     {

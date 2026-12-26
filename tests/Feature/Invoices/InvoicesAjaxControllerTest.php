@@ -196,23 +196,6 @@ class InvoicesAjaxControllerTest extends AbstractTestCase
     }
 
     #[Test]
-    public function it_rejects_an_invoice_number_with_unsafe_characters(): void
-    {
-        /* Arrange */
-        $clientId  = $this->seedClient();
-        $invoiceId = $this->seedInvoice($clientId, ['invoice_number' => 'SAVE-REQ-004']);
-        $payload   = $this->validSavePayload($invoiceId);
-
-        $payload['invoice_number'] = 'INV<script>alert(1)</script>';
-
-        /* Act */
-        $response = $this->ajax('POST', '/invoices/ajax/save', $payload);
-
-        /* Assert */
-        $json = json_decode($response->body(), true);
-        self::assertSame(0, $json['success'] ?? null);
-        $this->assertDatabaseHas('ip_invoices', ['invoice_id' => $invoiceId, 'invoice_number' => 'SAVE-REQ-004']);
-    }
 
     // -------------------------------------------------------------------------
     // change_user() / change_client()

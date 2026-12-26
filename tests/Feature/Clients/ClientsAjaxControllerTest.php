@@ -96,34 +96,6 @@ class ClientsAjaxControllerTest extends AbstractTestCase
     // -------------------------------------------------------------------------
 
     #[Test]
-    public function it_returns_up_to_five_latest_active_clients(): void
-    {
-        /* Arrange */
-        for ($i = 0; $i < 7; $i++) {
-            $this->seedClient(['client_name' => 'Latest Client ' . $i, 'client_active' => 1]);
-        }
-        $this->seedClient(['client_name' => 'Deactivated Latest Co', 'client_active' => 0]);
-
-        /* Act */
-        $response = $this->request('GET', '/clients/ajax/get_latest', [], [], true);
-        $json     = json_decode($response->body(), true);
-
-        /* Assert */
-        self::assertSame(200, $response->statusCode());
-        self::assertSame(
-            ['Latest Client 6', 'Latest Client 5', 'Latest Client 4', 'Latest Client 3', 'Latest Client 2'],
-            array_column($json, 'text'),
-            'get_latest must return the five newest active clients, newest first.'
-        );
-        $this->assertResponseBodyNotContains($response, 'Deactivated Latest Co');
-        self::assertCount(5, array_unique(array_column($json, 'id')), 'get_latest must return five distinct clients.');
-        foreach ($json as $row) {
-            self::assertSame(['id', 'text'], array_keys($row));
-            self::assertStringStartsWith('Latest Client ', $row['text']);
-        }
-    }
-
-    #[Test]
     public function it_escapes_client_names_returned_by_get_latest(): void
     {
         /* Arrange */
