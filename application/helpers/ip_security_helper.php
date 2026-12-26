@@ -167,7 +167,7 @@ function revalidate_user_session(string $required_type): void
     $current = null;
     if ($user_id) {
         $current = $CI->db
-            ->select('user_type, user_active, user_password')
+            ->select('user_type, user_active, user_password, user_auth_version')
             ->where('user_id', $user_id)
             ->get('ip_users')
             ->row();
@@ -192,6 +192,16 @@ function revalidate_user_session(string $required_type): void
         // Session created before fingerprints existed: bind it to the current password once.
         $CI->session->set_userdata('user_credential', $fingerprint);
     } elseif ( ! hash_equals($fingerprint, $session_fingerprint)) {
+        session_destroy();
+        redirect('sessions/login');
+
+        return;
+    }
+
+    // A bumped auth_version (forced "log out everywhere") ends every session.
+    $session_auth_version = (int) $CI->session->userdata('user_auth_version');
+    $db_auth_version      = (int) ($current->user_auth_version ?? 0);
+    if ($session_auth_version !== $db_auth_version) {
         session_destroy();
         redirect('sessions/login');
 

@@ -232,7 +232,8 @@ class Users extends Admin_Controller
                 $this->load->helper('ip_security');
                 $updated_user = $this->mdl_users->get_by_id($user_id);
                 $this->session->set_userdata([
-                    'user_credential' => session_credential_fingerprint((string) $updated_user->user_password),
+                    'user_credential'   => session_credential_fingerprint((string) $updated_user->user_password),
+                    'user_auth_version' => (int) ($updated_user->user_auth_version ?? 0),
                 ]);
 
                 // A copy of this very session (a stolen cookie) shares its id with the session that

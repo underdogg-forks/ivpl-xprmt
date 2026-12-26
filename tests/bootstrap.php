@@ -8,6 +8,13 @@ define('ROOT_PATH', $basePath);
 
 require_once $basePath . '/bootstrap/kernel.php';
 
+// Load application/config/config.php so config_item('encryption_key') works
+// in the test parent process (not just in subprocesses that boot the full
+// CodeIgniter stack). Without this, session_credential_fingerprint() computes
+// different HMAC values in parent vs child processes, and every
+// actingAsAdmin() feature test gets a 307 redirect instead of 200.
+require_once $basePath . '/application/config/config.php';
+
 // Isolated unit tests load application libraries without the CodeIgniter
 // request lifecycle. Keep application logging calls harmless in that context.
 if ( ! function_exists('log_message')) {
