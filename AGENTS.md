@@ -188,6 +188,15 @@ that it asserts, as applicable:
 A status-code-only test is a draft. Sweep the whole class of the problem, not only the reported instance, and prove the test by
 removing the guard (one-line mutants) before the change is called done. This is the `scrutinizer` skill in short.
 
+## Tests: one class per controller
+
+Every test file must belong to exactly one controller-named test class matching the controller under test. A test for
+`application/modules/foo/controllers/Foo.php` lives in `tests/Feature/Core/FooControllerTest.php`. Never create a separate test
+class per bug, per advisory, or per bug scenario (e.g. no `SetupLockdownTest`, `SetupWizardFlowTest`, `UsersDeleteAuthorizationTest`,
+`UsersFormAuthorizationTest`, `UserClientAssignmentReadAuthorizationTest`, `UserClientsIdorTest`). Merge those tests into their
+controller-named class instead. Before creating a new test file, check whether a controller-named class already exists for the
+code under test; if it does, add the test there instead.
+
 ## Extended guidelines
 
 See `.junie/guidelines.md` for detailed guidance on security patterns, DRY principles, and the code review checklist.
