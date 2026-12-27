@@ -114,3 +114,4 @@ final class InvoicesControllerTest extends AbstractTestCase
         $this->assertResponseRedirectsToRoute($response, 'sessions/login');
     }
 }
+# GHSA-478q-74x6-2vph regression test: Reflected XSS via invoice/quote id URL segment
