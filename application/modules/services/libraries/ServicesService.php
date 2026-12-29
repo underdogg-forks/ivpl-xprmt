@@ -118,6 +118,50 @@ class ServicesService
         $services_model->delete($service_id);
     }
 
+    /**
+     * @return array<int, string> names of the services linked to a client, keyed by service id
+     */
+    public function getClientServices(int $client_id): array
+    {
+        if ($client_id <= 0) {
+            return [];
+        }
+
+        $links = $this->ci->db
+            ->select('service_id')
+            ->where('client_id', $client_id)
+            ->get('ip_client_services')
+            ->result_array();
+
+        return $this->getServiceNamesByIds(array_column($links, 'service_id'));
+    }
+
+    /**
+     * Link a client to exactly the given services. Unknown ids are ignored.
+     */
+    public function setClientServices(int $client_id, array $service_ids): void
+    {
+        if ($client_id <= 0) {
+            return;
+        }
+
+        $service_ids = array_keys($this->getServiceNamesByIds($service_ids));
+
+        $this->ci->db->trans_start();
+
+        $this->ci->db->where('client_id', $client_id);
+        if ($service_ids !== []) {
+            $this->ci->db->where_not_in('service_id', $service_ids);
+        }
+        $this->ci->db->delete('ip_client_services');
+
+        foreach ($service_ids as $service_id) {
+            $this->assignServiceToClient($client_id, (int) $service_id);
+        }
+
+        $this->ci->db->trans_complete();
+    }
+
     public function getServiceNamesByIds(array $service_ids): array
     {
         $service_ids = $this->normalizeIdList($service_ids);

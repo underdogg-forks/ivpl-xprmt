@@ -16,7 +16,9 @@ defined('BASEPATH') || exit('No direct script access allowed');
  *   auth     string  none | oauth2 | bearer | api_key
  *   token    string  bearer only: the setting that holds the access token (default access_token)
  *   settings array<string, array{default?: mixed, type: string, required?: bool, sensitive?: bool}>
- *            in form order; endpoint settings are the keys ending in "_endpoint"
+ *            in form order; endpoint settings are the keys ending in "_endpoint". Settings of type
+ *            url and path are facts of the provider's API: they live here, as defaults, and are
+ *            neither shown on the settings form nor read from the stored settings
  *
  * authenticate() and fetchToken() work out of the box for bearer (token setting + api_base_url) and
  * oauth2 (client_id, client_secret, token_url + api_base_url); override them for anything else.
@@ -72,6 +74,10 @@ abstract class AbstractRestProvider implements IntegrationClientInterface
     {
         $schema = [];
         foreach (static::definition()['settings'] as $key => $field) {
+            if (in_array($field['type'], ['url', 'path'], true)) {
+                continue;
+            }
+
             $entry = ['type' => $field['type'], 'label' => $key];
             if ( ! empty($field['required'])) {
                 $entry['required'] = true;

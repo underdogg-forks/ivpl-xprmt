@@ -223,7 +223,7 @@ Duplicate provider codes are rejected.
 Every provider declares:
 
 - `authType()` — `none`, `oauth2`, `bearer`, or `api_key`;
-- `defaultSettings()` — initial values and default endpoints;
+- `defaultSettings()` — initial values, plus the API URLs and paths;
 - `settingsSchema()` — field types and validation metadata.
 
 Supported field types are:
@@ -252,6 +252,11 @@ Each schema field may contain:
 
 Only fields declared in `settingsSchema()` are accepted when the form is
 submitted. Additional POST parameters are ignored.
+
+API URLs and paths are the same for every user, so they belong in
+`defaultSettings()` only. A setting that is not in `settingsSchema()` always
+takes its value from the provider class, even when older stored settings hold
+another one.
 
 Sensitive values are rendered as empty password fields. Submitting an empty
 sensitive field preserves the stored value.
@@ -570,31 +575,6 @@ class ExampleClient implements IntegrationClientInterface
                 'label'     => 'Access Token',
                 'required'  => true,
                 'sensitive' => true,
-            ],
-            'api_base_url' => [
-                'type'     => 'url',
-                'label'    => 'API Base URL',
-                'required' => true,
-            ],
-            'invoice_endpoint' => [
-                'type'     => 'path',
-                'label'    => 'Invoice endpoint',
-                'required' => true,
-            ],
-            'invoice_status_endpoint' => [
-                'type'     => 'path',
-                'label'    => 'Invoice status endpoint',
-                'required' => true,
-            ],
-            'incoming_invoices_endpoint' => [
-                'type'     => 'path',
-                'label'    => 'Incoming invoices endpoint',
-                'required' => true,
-            ],
-            'invoice_events_endpoint' => [
-                'type'     => 'path',
-                'label'    => 'Invoice events endpoint',
-                'required' => true,
             ],
             'sandbox' => [
                 'type'  => 'checkbox',

@@ -79,10 +79,9 @@ final class AbstractRestProviderTest extends TestCase
         $schema = BearerFixtureProvider::settingsSchema();
 
         self::assertSame(['type' => 'password', 'label' => 'access_token', 'required' => true, 'sensitive' => true], $schema['access_token']);
-        self::assertSame(['type' => 'url', 'label' => 'api_base_url', 'required' => true], $schema['api_base_url']);
         self::assertSame(['type' => 'checkbox', 'label' => 'flag'], $schema['flag']);
         self::assertSame(['type' => 'text', 'label' => 'limit'], $schema['limit']);
-        self::assertSame(['access_token', 'api_base_url', 'flag', 'limit'], array_keys($schema), 'Form order follows the definition.');
+        self::assertSame(['access_token', 'flag', 'limit'], array_keys($schema), 'Form order follows the definition; API URLs are not form fields.');
     }
 
     #[Test]

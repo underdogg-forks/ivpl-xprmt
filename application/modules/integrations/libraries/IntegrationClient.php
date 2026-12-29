@@ -13,7 +13,20 @@ class IntegrationClient
     public function __construct(IntegrationClientInterface $provider, array $settings)
     {
         $this->provider = $provider;
-        $this->settings = array_replace($provider::defaultSettings(), $settings);
+        $this->settings = self::effectiveSettings($provider, $settings);
+    }
+
+    /**
+     * What a provider runs with: its own defaults, overlaid with the stored values of the settings its
+     * form offers. API URLs, paths and the like are not on the form, so they always come from the
+     * provider class, also when an older settings_json still holds a copy of them.
+     */
+    public static function effectiveSettings(IntegrationClientInterface $provider, array $stored): array
+    {
+        return array_replace(
+            $provider::defaultSettings(),
+            array_intersect_key($stored, $provider::settingsSchema())
+        );
     }
 
     public function authenticate(): bool

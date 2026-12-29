@@ -184,8 +184,6 @@ Paramètres :
 | ------------- | -------------------------- |
 | client_id     | Identifiant OAuth          |
 | client_secret | Secret OAuth               |
-| token_url     | URL de génération du token |
-| api_base_url  | URL principale API         |
 
 ### Endpoints par défaut
 
@@ -226,7 +224,6 @@ Paramètres :
 | Paramètre    | Description   |
 | ------------ | ------------- |
 | access_token | Jeton d'accès |
-| api_base_url | URL API Qonto |
 
 ### Endpoints par défaut
 
@@ -256,7 +253,7 @@ français depuis la ressource de la facture client.
 LetsPeppol utilise OAuth2 Client Credentials et accepte les profils UBL Peppol
 BIS Billing et XRechnung activés dans le registre. Les endpoints de facture,
 statut, réception, événement, participant, avoir, document et transmission
-sont configurables selon le contrat souscrit auprès du fournisseur.
+sont définis dans `LetsPeppolClient`.
 
 ---
 
@@ -417,11 +414,6 @@ class MyClient implements IntegrationClientInterface
                 'label'     => 'API Token',
                 'required'  => true,
                 'sensitive' => true,
-            ],
-            'api_base_url' => [
-                'type'     => 'url',
-                'label'    => 'api_base_url',
-                'required' => true,
             ],
         ];
     }

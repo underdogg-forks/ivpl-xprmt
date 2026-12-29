@@ -84,7 +84,10 @@ class IntegrationClientRegistry
             }
 
             $definition = $this->getSettingsDefinition($clientCode);
-            $settings   = (new IntegrationSettingsCipher())->encrypt($definition['defaults'], $clientCode);
+            $settings   = (new IntegrationSettingsCipher())->encrypt(
+                array_intersect_key($definition['defaults'], $definition['schema']),
+                $clientCode
+            );
 
             $CI->db->insert('ip_merchant_clients', [
                 'merchant_type' => $clientCode,

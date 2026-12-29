@@ -31,76 +31,6 @@
                 "label": "client_secret",
                 "required": true,
                 "sensitive": true
-            },
-            "token_url": {
-                "type": "url",
-                "label": "token_url",
-                "required": true
-            },
-            "api_base_url": {
-                "type": "url",
-                "label": "api_base_url",
-                "required": true
-            },
-            "invoice_endpoint": {
-                "type": "path",
-                "label": "invoice_endpoint",
-                "required": true
-            },
-            "invoice_status_endpoint": {
-                "type": "path",
-                "label": "invoice_status_endpoint",
-                "required": true
-            },
-            "incoming_invoices_endpoint": {
-                "type": "path",
-                "label": "incoming_invoices_endpoint",
-                "required": true
-            },
-            "invoice_events_endpoint": {
-                "type": "path",
-                "label": "invoice_events_endpoint",
-                "required": true
-            },
-            "credit_note_endpoint": {
-                "type": "path",
-                "label": "credit_note_endpoint",
-                "required": true
-            },
-            "credit_note_status_endpoint": {
-                "type": "path",
-                "label": "credit_note_status_endpoint",
-                "required": true
-            },
-            "participants_endpoint": {
-                "type": "path",
-                "label": "participants_endpoint",
-                "required": true
-            },
-            "participant_lookup_endpoint": {
-                "type": "path",
-                "label": "participant_lookup_endpoint",
-                "required": true
-            },
-            "transmissions_endpoint": {
-                "type": "path",
-                "label": "transmissions_endpoint",
-                "required": true
-            },
-            "transmission_status_endpoint": {
-                "type": "path",
-                "label": "transmission_status_endpoint",
-                "required": true
-            },
-            "documents_endpoint": {
-                "type": "path",
-                "label": "documents_endpoint",
-                "required": true
-            },
-            "document_endpoint": {
-                "type": "path",
-                "label": "document_endpoint",
-                "required": true
             }
         }
     },
@@ -129,41 +59,6 @@
                 "type": "password",
                 "label": "staging_token",
                 "sensitive": true
-            },
-            "api_base_url": {
-                "type": "url",
-                "label": "api_base_url",
-                "required": true
-            },
-            "import_endpoint": {
-                "type": "path",
-                "label": "import_endpoint",
-                "required": true
-            },
-            "client_invoices_endpoint": {
-                "type": "path",
-                "label": "client_invoices_endpoint",
-                "required": true
-            },
-            "send_invoice_endpoint": {
-                "type": "path",
-                "label": "send_invoice_endpoint",
-                "required": true
-            },
-            "invoice_status_endpoint": {
-                "type": "path",
-                "label": "invoice_status_endpoint",
-                "required": true
-            },
-            "incoming_invoices_endpoint": {
-                "type": "path",
-                "label": "incoming_invoices_endpoint",
-                "required": true
-            },
-            "attachment_endpoint": {
-                "type": "path",
-                "label": "attachment_endpoint",
-                "required": true
             }
         }
     },
@@ -193,41 +88,6 @@
                 "label": "client_secret",
                 "required": true,
                 "sensitive": true
-            },
-            "token_url": {
-                "type": "url",
-                "label": "token_url",
-                "required": true
-            },
-            "api_base_url": {
-                "type": "url",
-                "label": "api_base_url",
-                "required": true
-            },
-            "invoice_endpoint": {
-                "type": "path",
-                "label": "invoice_endpoint",
-                "required": true
-            },
-            "invoice_status_endpoint": {
-                "type": "path",
-                "label": "invoice_status_endpoint",
-                "required": true
-            },
-            "incoming_invoices_endpoint": {
-                "type": "path",
-                "label": "incoming_invoices_endpoint",
-                "required": true
-            },
-            "incoming_document_endpoint": {
-                "type": "path",
-                "label": "incoming_document_endpoint",
-                "required": true
-            },
-            "invoice_events_endpoint": {
-                "type": "path",
-                "label": "invoice_events_endpoint",
-                "required": true
             },
             "disable_pre_check": {
                 "type": "checkbox",

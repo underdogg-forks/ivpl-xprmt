@@ -6,7 +6,7 @@
 
 import { test, expect } from '../test.js';
 import { createClient, createService, uniq } from '../support/fixtures.js';
-import { dbInsert, dbQuery } from '../support/db.js';
+import { dbExec, dbInsert, dbQuery } from '../support/db.js';
 import { expectBlockedByRequired, expectSavedFlash, expectValidationError } from '../support/forms.js';
 
 function sqlStr(value) {
@@ -122,6 +122,125 @@ test.describe('Services — client pinning', () => {
 
     /* Assert */
     expect(response.status()).toBe(404);
+  });
+});
+
+test.describe('Services — client services', () => {
+  const setServicesEnabled = (enabled) => {
+    dbExec("DELETE FROM ip_settings WHERE setting_key = 'enable_services'");
+    if (enabled) dbInsert('ip_settings', { setting_key: 'enable_services', setting_value: '1' });
+  };
+  const linked = (clientId) =>
+    dbQuery(`SELECT service_id FROM ip_client_services WHERE client_id = ${clientId} ORDER BY service_id`).map((row) => Number(row.service_id));
+  const link = (clientId, serviceId) => dbInsert('ip_client_services', { client_id: clientId, service_id: serviceId });
+
+  test.beforeEach(() => setServicesEnabled(true));
+
+  test('it links and unlinks existing services on the client form', async ({ page }) => {
+    /* Arrange */
+    const client = await createClient(page);
+    const old = await createService(page, { service_name: uniq('OldService') });
+    const fresh = await createService(page, { service_name: uniq('FreshService') });
+    link(client.id, old.id);
+
+    /* Act */
+    await page.goto(`/clients/form/${client.id}`);
+    await page.selectOption('#client_services', [String(fresh.id)]);
+    await Promise.all([page.waitForURL(/\/clients\/view\/\d+/), page.click('#btn-submit')]);
+
+    /* Assert */
+    expect(linked(client.id)).toEqual([Number(fresh.id)]);
+    await expect(page.locator('#client-services')).toContainText(fresh.name);
+    await expect(page.locator('#client-services')).not.toContainText(old.name);
+  });
+
+  test('it unlinks every service when none is selected on the client form', async ({ page }) => {
+    /* Arrange */
+    const client = await createClient(page);
+    const service = await createService(page, { service_name: uniq('ClearedService') });
+    link(client.id, service.id);
+
+    /* Act */
+    await page.goto(`/clients/form/${client.id}`);
+    await page.selectOption('#client_services', []);
+    await Promise.all([page.waitForURL(/\/clients\/view\/\d+/), page.click('#btn-submit')]);
+
+    /* Assert */
+    expect(linked(client.id)).toEqual([]);
+  });
+
+  test('it keeps the client services when the form does not send them', async ({ page }) => {
+    /* Arrange */
+    const client = await createClient(page);
+    const service = await createService(page, { service_name: uniq('UntouchedService') });
+    link(client.id, service.id);
+
+    /* Act */
+    await page.request.post(`/clients/form/${client.id}`, {
+      form: { client_name: client.name, is_update: '1', btn_submit: '1' },
+      maxRedirects: 0,
+    });
+
+    /* Assert */
+    expect(linked(client.id)).toEqual([Number(service.id)]);
+  });
+
+  test('it preselects the linked services on the client form', async ({ page }) => {
+    /* Arrange */
+    const client = await createClient(page);
+    const service = await createService(page, { service_name: uniq('LinkedService') });
+    await createService(page, { service_name: uniq('FreeService') });
+    link(client.id, service.id);
+
+    /* Act */
+    await page.goto(`/clients/form/${client.id}`);
+
+    /* Assert */
+    await expect(page.locator('#client_services')).toHaveValues([String(service.id)]);
+  });
+
+  test('it shows the client services and a way to add one on the client page', async ({ page }) => {
+    /* Arrange */
+    const client = await createClient(page);
+    const name = uniq('AddedService');
+
+    /* Act */
+    await page.goto(`/clients/view/${client.id}`);
+    await page.click(`a[href$="services/form_client/${client.id}"]`);
+    await page.fill('#service_name', name);
+    await Promise.all([page.waitForURL(/\/clients\/form\/\d+/), page.click('#btn-submit')]);
+    await page.goto(`/clients/view/${client.id}`);
+
+    /* Assert */
+    await expect(page.locator('#client-services')).toContainText(name);
+  });
+
+  test('it hides the client services when services are disabled', async ({ page }) => {
+    /* Arrange */
+    const client = await createClient(page);
+    setServicesEnabled(false);
+
+    /* Act + Assert */
+    await page.goto(`/clients/form/${client.id}`);
+    await expect(page.locator('#client_name')).toHaveValue(client.name);
+    await expect(page.locator('#client_services')).toHaveCount(0);
+    await page.goto(`/clients/view/${client.id}`);
+    await expect(page.locator('#client-services')).toHaveCount(0);
+  });
+
+  test('it removes the service links of a deleted client', async ({ page }) => {
+    /* Arrange */
+    const client = await createClient(page);
+    const service = await createService(page, { service_name: uniq('SharedService') });
+    link(client.id, service.id);
+
+    /* Act */
+    await page.goto(`/clients/view/${client.id}`);
+    page.once('dialog', (dialog) => dialog.accept());
+    await Promise.all([page.waitForURL(/\/clients\/status\/active/), page.click('#headerbar button.btn-danger')]);
+
+    /* Assert */
+    expect(linked(client.id)).toEqual([]);
   });
 });
 

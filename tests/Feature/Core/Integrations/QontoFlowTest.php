@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core\Integrations;
 
+use IntegrationSettingsCipher;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -96,8 +97,8 @@ class QontoFlowTest extends AbstractTestCase
         $this->assertResponseStatusCode($response, 200);
         $this->assertNoApplicationError($response);
         $this->assertResponseBodyContains($response, 'access_token');
-        $this->assertResponseBodyContains($response, 'api_base_url');
-        $this->assertResponseBodyContains($response, 'import_endpoint');
+        $this->assertHtmlOmits($response, 'name="api_base_url"');
+        $this->assertHtmlOmits($response, 'name="import_endpoint"');
     }
 
     #[Test]
@@ -180,76 +181,34 @@ class QontoFlowTest extends AbstractTestCase
     }
 
     // =========================================================================
-    // SSRF protection
+    // API URLs live in the provider class, not in the form
     // =========================================================================
 
     #[Test]
-    public function it_rejects_a_private_ip_as_api_base_url_and_stays_on_the_edit_form(): void
+    public function it_ignores_api_urls_posted_to_the_settings_form(): void
     {
         /* Arrange */
         $id = $this->seedQontoClient();
 
         /* Act */
+        $this->resetDatabaseConnection();
         $response = $this->post('/integrations/settings/save/' . $id, [
-            'label'        => 'Attacker',
-            'enabled'      => '0',
-            'api_base_url' => 'http://192.168.1.1/steal-credentials',
-        ]);
-
-        /* Assert */
-        $this->assertNoApplicationError($response);
-        // PHP CLI SAPI does not populate headers_list(); we verify the redirect
-        // happened (status code) and that the malicious URL was NOT persisted.
-        self::assertTrue($response->isRedirect(), 'SSRF-rejected save must redirect back.');
-
-        $row      = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
-        $settings = json_decode($row['settings_json'] ?? '{}', true);
-        self::assertNotSame('http://192.168.1.1/steal-credentials', $settings['api_base_url'] ?? null);
-    }
-
-    #[Test]
-    public function it_rejects_a_non_https_api_base_url_and_stays_on_the_edit_form(): void
-    {
-        /* Arrange */
-        $id = $this->seedQontoClient();
-
-        /* Act */
-        $response = $this->post('/integrations/settings/save/' . $id, [
-            'label'        => 'Downgrade',
-            'enabled'      => '0',
-            'api_base_url' => 'http://thirdparty.qonto.com',
-        ]);
-
-        /* Assert */
-        $this->assertNoApplicationError($response);
-        self::assertTrue($response->isRedirect(), 'SSRF-rejected save must redirect back.');
-
-        $row      = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
-        $settings = json_decode($row['settings_json'] ?? '{}', true);
-        self::assertNotSame('http://thirdparty.qonto.com', $settings['api_base_url'] ?? null);
-    }
-
-    #[Test]
-    public function it_rejects_an_absolute_url_in_an_endpoint_path_field(): void
-    {
-        /* Arrange */
-        $id = $this->seedQontoClient();
-
-        /* Act */
-        $response = $this->post('/integrations/settings/save/' . $id, [
-            'label'           => 'Path Attack',
+            'label'           => 'Attacker',
             'enabled'         => '0',
-            'api_base_url'    => 'https://thirdparty.qonto.com',
+            'access_token'    => 'new-token',
+            'api_base_url'    => 'http://192.168.1.1/steal-credentials',
             'import_endpoint' => 'https://evil.example.com/exfiltrate',
         ]);
 
         /* Assert */
         $this->assertNoApplicationError($response);
-        self::assertTrue($response->isRedirect(), 'SSRF-rejected save must redirect back.');
-
-        $row      = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
-        $settings = json_decode($row['settings_json'] ?? '{}', true);
-        self::assertNotSame('https://evil.example.com/exfiltrate', $settings['import_endpoint'] ?? null);
+        $row = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
+        self::assertSame('Attacker', $row['label'], 'The form itself must have been saved.');
+        self::assertSame(
+            ['access_token' => 'new-token'],
+            (new IntegrationSettingsCipher())->decrypt($row['settings_json'], 'qonto'),
+            'Only the credentials and options of the form may reach the stored settings.'
+        );
     }
 
     // =========================================================================
@@ -567,16 +526,9 @@ class QontoFlowTest extends AbstractTestCase
     private function qontoSettingsPayload(array $overrides = []): array
     {
         return array_merge([
-            'label'                      => 'Qonto',
-            'enabled'                    => '0',
-            'auth_type'                  => 'bearer',
-            'api_base_url'               => 'https://thirdparty.qonto.com',
-            'import_endpoint'            => '/v2/client_invoices/bulk',
-            'client_invoices_endpoint'   => '/v2/client_invoices',
-            'send_invoice_endpoint'      => '/v2/client_invoices/{id}/send_by_einvoice',
-            'invoice_status_endpoint'    => '/v2/client_invoices/{id}',
-            'incoming_invoices_endpoint' => '/v2/supplier_invoices',
-            'attachment_endpoint'        => '/v2/attachments/{id}',
+            'label'     => 'Qonto',
+            'enabled'   => '0',
+            'auth_type' => 'bearer',
         ], $overrides);
     }
 }

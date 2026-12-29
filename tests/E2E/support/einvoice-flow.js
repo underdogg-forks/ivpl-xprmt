@@ -5,7 +5,7 @@
  *
  * Everything up to the point of the outbound provider HTTP call runs for real:
  * the provider registry, the settings / edit / history pages, the credential
- * save + SSRF/URL validation, the enable-exclusivity rule, and the send_invoice
+ * save (API URLs are not form fields), the enable-exclusivity rule, and the send_invoice
  * guard clauses (unknown / disabled merchant client, unknown invoice). Only the
  * two tests that assert on what the provider *returned* need a server-side stub
  * and stay `test.fixme`, covered by the matching PHPUnit *FlowTest.
@@ -48,14 +48,13 @@ const enabledOf = (id) => Number(dbQuery(`SELECT enabled FROM ip_merchant_client
 /**
  * @param {{
  *   provider: string, driver: string,
- *   nonHttpsField: string,
  *   endpointField: string,
  *   payload: Record<string, string>,
  *   editFormFields: string[],
  *   credMarker: string,
  * }} cfg
  */
-export function einvoiceFlowSuite({ provider, driver, nonHttpsField, endpointField, payload, editFormFields, credMarker }) {
+export function einvoiceFlowSuite({ provider, driver, endpointField, payload, editFormFields, credMarker }) {
   const validPayload = (over = {}) => ({ ...payload, enabled: '1', ...over });
 
   test.describe(`${provider} — provider registry & pages`, () => {
@@ -127,47 +126,23 @@ export function einvoiceFlowSuite({ provider, driver, nonHttpsField, endpointFie
       expect(enabledOf(other.id)).toBe(0);
     });
 
-    test('it rejects a private ip as api base url and stays on the edit form', async ({ page }) => {
+    test('it ignores api urls posted to the settings form', async ({ page }) => {
       /* Arrange */
       const p = seedProvider(provider);
-
-      /* Act */
-      const response = await page.request.post(`/integrations/settings/save/${p.id}`, {
-        form: validPayload({ api_base_url: 'http://192.168.1.1/steal-credentials' }),
-        maxRedirects: 0,
-      });
-
-      /* Assert: SSRF-rejected save redirects back and the malicious URL is not persisted */
-      expect([301, 302, 303, 307]).toContain(response.status());
-      expect(settingsJson(p.id)).not.toContain('192.168.1.1');
-    });
-
-    test(`it rejects a non https ${nonHttpsField} and stays on the edit form`, async ({ page }) => {
-      /* Arrange */
-      const p = seedProvider(provider);
+      const label = uniq('Saved');
 
       /* Act */
       await page.request.post(`/integrations/settings/save/${p.id}`, {
-        form: validPayload({ [nonHttpsField]: 'http://thirdparty.example.com' }),
+        form: validPayload({ label, api_base_url: 'http://192.168.1.1/steal-credentials', [endpointField]: 'https://evil.example.com/x' }),
         maxRedirects: 0,
       });
+      const body = await (await page.goto(`/integrations/settings/edit/${p.id}`)).text();
 
-      /* Assert */
-      expect(settingsJson(p.id)).not.toContain('http://thirdparty.example.com');
-    });
-
-    test('it rejects an absolute url in an endpoint path field', async ({ page }) => {
-      /* Arrange */
-      const p = seedProvider(provider);
-
-      /* Act */
-      await page.request.post(`/integrations/settings/save/${p.id}`, {
-        form: validPayload({ [endpointField]: 'https://evil.example.com/x' }),
-        maxRedirects: 0,
-      });
-
-      /* Assert */
-      expect(settingsJson(p.id)).not.toContain('evil.example.com');
+      /* Assert: the form is saved, but the API URL and paths are neither shown nor taken over */
+      expect(body).toContain(label);
+      for (const forbidden of ['name="api_base_url"', `name="${endpointField}"`, '192.168.1.1', 'evil.example.com']) {
+        expect(body).not.toContain(forbidden);
+      }
     });
   });
 

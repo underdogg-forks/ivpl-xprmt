@@ -420,6 +420,48 @@ if (($client->client_einvoicing_active ?? 0) && $user_fields_nook) {
             </div>
 
 <?php
+if (get_setting('enable_services') == 1) {
+?>
+            <hr>
+
+            <div class="row">
+                <div class="col-xs-12 col-sm-6">
+                    <div class="panel panel-default no-margin">
+                        <div class="panel-heading clearfix">
+                            <?php _trans('services'); ?>
+                            <a href="<?php echo site_url('services/form_client/' . $client->client_id); ?>"
+                               class="btn btn-xs btn-default pull-right">
+                                <i class="fa fa-plus"></i> <?php _trans('add_service'); ?>
+                            </a>
+                        </div>
+                        <div class="panel-body table-content">
+                            <table class="table no-margin" id="client-services">
+<?php
+    foreach ($client_services as $service_name) {
+?>
+                                <tr>
+                                    <td><?php _htmlsc($service_name); ?></td>
+                                </tr>
+<?php
+    }
+    if ($client_services === []) {
+?>
+                                <tr>
+                                    <td><?php _trans('none'); ?></td>
+                                </tr>
+<?php
+    }
+?>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+<?php
+} // End if services
+?>
+
+<?php
 if ($client->client_surname != '') { // Client is not a company
 ?>
             <hr>

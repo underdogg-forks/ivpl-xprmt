@@ -49,8 +49,9 @@ final class IntegrationClientRegistrySyncTest extends AbstractTestCase
         $cipher = new IntegrationSettingsCipher();
         self::assertTrue($cipher->isEncrypted($row['settings_json']), 'Settings must be stored encrypted.');
         self::assertSame(
-            ['access_token' => '', 'api_base_url' => 'https://api.demo-pdp.test', 'invoice_endpoint' => '/v1/invoices', 'invoice_status_endpoint' => '/v1/invoices/{id}'],
-            $cipher->decrypt($row['settings_json'], 'demopdp')
+            ['access_token' => ''],
+            $cipher->decrypt($row['settings_json'], 'demopdp'),
+            'Only the settings on the form are stored; the API URL and paths stay in the provider class.'
         );
     }
 

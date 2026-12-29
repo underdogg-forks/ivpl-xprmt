@@ -113,6 +113,12 @@ class Clients extends Admin_Controller
 
             $id = $this->mdl_clients->save($id);
 
+            $client_services = $this->input->post('client_services');
+            if (is_array($client_services) && get_setting('enable_services') == 1) {
+                $this->load->library('services/ServicesService', [], 'service_service');
+                $this->service_service->setClientServices((int) $id, $client_services);
+            }
+
             if ($new_client) {
                 $this->load->model('user_clients/mdl_user_clients');
                 $this->mdl_user_clients->get_users_all_clients();
@@ -197,6 +203,17 @@ class Clients extends Admin_Controller
 
         $this->load->helper(['custom_values', 'e-invoice']); // e-invoice - since 1.6.3
 
+        $services        = [];
+        $client_services = [];
+        if (get_setting('enable_services') == 1) {
+            $services        = $this->mdl_clients->get_all_services();
+            $client_services = $this->input->post('client_services');
+            if ( ! is_array($client_services)) {
+                $this->load->library('services/ServicesService', [], 'service_service');
+                $client_services = array_keys($this->service_service->getClientServices((int) $id));
+            }
+        }
+
         $this->layout->set(
             [
                 'client_id'            => $id,
@@ -207,6 +224,8 @@ class Clients extends Admin_Controller
                 'languages'            => get_available_languages(),
                 'client_title_choices' => $this->get_client_title_choices(),
                 'xml_templates'        => get_xml_template_files(), // eInvoicing
+                'services'             => $services,
+                'client_services'      => $client_services,
                 'req_einvoicing'       => $req_einvoicing,
             ]
         );
@@ -287,6 +306,12 @@ class Clients extends Admin_Controller
         $custom_fields = $this->mdl_client_custom->get_by_client($client_id)->result();
         $this->mdl_client_custom->prep_form($client_id);
 
+        $client_services = [];
+        if (get_setting('enable_services') == 1) {
+            $this->load->library('services/ServicesService', [], 'service_service');
+            $client_services = $this->service_service->getClientServices((int) $client_id);
+        }
+
         $this->layout->set(
             [
                 'client'           => $client,
@@ -299,6 +324,7 @@ class Clients extends Admin_Controller
                 'invoice_statuses' => $this->mdl_invoices->statuses(),
                 'activeTab'        => $activeTab,
                 'req_einvoicing'   => $req_einvoicing,
+                'client_services'  => $client_services,
             ]
         );
 

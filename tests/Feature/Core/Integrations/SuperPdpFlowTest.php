@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Core\Integrations;
 
+use IntegrationSettingsCipher;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -97,7 +98,8 @@ class SuperPdpFlowTest extends AbstractTestCase
         $this->assertNoApplicationError($response);
         $this->assertResponseBodyContains($response, 'client_id');
         $this->assertResponseBodyContains($response, 'client_secret');
-        $this->assertResponseBodyContains($response, 'token_url');
+        $this->assertHtmlOmits($response, 'name="api_base_url"');
+        $this->assertHtmlOmits($response, 'name="invoice_endpoint"');
     }
 
     #[Test]
@@ -179,79 +181,36 @@ class SuperPdpFlowTest extends AbstractTestCase
     }
 
     // =========================================================================
-    // SSRF protection
+    // API URLs live in the provider class, not in the form
     // =========================================================================
 
     #[Test]
-    public function it_rejects_a_private_ip_as_api_base_url_and_stays_on_the_edit_form(): void
+    public function it_ignores_api_urls_posted_to_the_settings_form(): void
     {
         /* Arrange */
         $id = $this->seedSuperPdpClient();
 
         /* Act */
+        $this->resetDatabaseConnection();
         $response = $this->post('/integrations/settings/save/' . $id, [
-            'label'        => 'Attacker',
-            'enabled'      => '0',
-            'token_url'    => 'https://api.superpdp.tech/oauth2/token',
-            'api_base_url' => 'http://192.168.1.1/steal-credentials',
-        ]);
-
-        /* Assert */
-        $this->assertNoApplicationError($response);
-        // PHP CLI SAPI does not populate headers_list(); we verify the redirect
-        // happened (status code) and that the malicious URL was NOT persisted.
-        self::assertTrue($response->isRedirect(), 'SSRF-rejected save must redirect back.');
-
-        $row      = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
-        $settings = json_decode($row['settings_json'] ?? '{}', true);
-        self::assertNotSame('http://192.168.1.1/steal-credentials', $settings['api_base_url'] ?? null);
-    }
-
-    #[Test]
-    public function it_rejects_a_non_https_token_url_and_stays_on_the_edit_form(): void
-    {
-        /* Arrange */
-        $id = $this->seedSuperPdpClient();
-
-        /* Act */
-        $response = $this->post('/integrations/settings/save/' . $id, [
-            'label'        => 'Downgrade',
-            'enabled'      => '0',
-            'token_url'    => 'http://api.superpdp.tech/oauth2/token',
-            'api_base_url' => 'https://api.superpdp.tech',
-        ]);
-
-        /* Assert */
-        $this->assertNoApplicationError($response);
-        self::assertTrue($response->isRedirect(), 'SSRF-rejected save must redirect back.');
-
-        $row      = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
-        $settings = json_decode($row['settings_json'] ?? '{}', true);
-        self::assertNotSame('http://api.superpdp.tech/oauth2/token', $settings['token_url'] ?? null);
-    }
-
-    #[Test]
-    public function it_rejects_an_absolute_url_in_an_endpoint_path_field(): void
-    {
-        /* Arrange */
-        $id = $this->seedSuperPdpClient();
-
-        /* Act */
-        $response = $this->post('/integrations/settings/save/' . $id, [
-            'label'            => 'Path Attack',
+            'label'            => 'Attacker',
             'enabled'          => '0',
-            'token_url'        => 'https://api.superpdp.tech/oauth2/token',
-            'api_base_url'     => 'https://api.superpdp.tech',
+            'client_id'        => 'new-client-id',
+            'client_secret'    => 'new-secret',
+            'token_url'        => 'http://192.168.1.1/token',
+            'api_base_url'     => 'http://192.168.1.1/steal-credentials',
             'invoice_endpoint' => 'https://evil.example.com/exfiltrate',
         ]);
 
         /* Assert */
         $this->assertNoApplicationError($response);
-        self::assertTrue($response->isRedirect(), 'SSRF-rejected save must redirect back.');
-
-        $row      = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
-        $settings = json_decode($row['settings_json'] ?? '{}', true);
-        self::assertNotSame('https://evil.example.com/exfiltrate', $settings['invoice_endpoint'] ?? null);
+        $row = $this->databaseFetchOne('ip_merchant_clients', ['id' => $id]);
+        self::assertSame('Attacker', $row['label'], 'The form itself must have been saved.');
+        self::assertSame(
+            ['client_id' => 'new-client-id', 'client_secret' => 'new-secret', 'disable_pre_check' => false],
+            (new IntegrationSettingsCipher())->decrypt($row['settings_json'], 'superpdp'),
+            'Only the credentials and options of the form may reach the stored settings.'
+        );
     }
 
     // =========================================================================
@@ -571,17 +530,10 @@ class SuperPdpFlowTest extends AbstractTestCase
     private function superPdpSettingsPayload(array $overrides = []): array
     {
         return array_merge([
-            'label'                      => 'SuperPDP',
-            'enabled'                    => '0',
-            'auth_type'                  => 'oauth2',
-            'client_id'                  => 'sp-client-id',
-            'token_url'                  => 'https://api.superpdp.tech/oauth2/token',
-            'api_base_url'               => 'https://api.superpdp.tech',
-            'invoice_endpoint'           => '/v1.beta/invoices',
-            'invoice_status_endpoint'    => '/v1.beta/invoices/{id}',
-            'incoming_invoices_endpoint' => '/v1.beta/invoices',
-            'incoming_document_endpoint' => '/v1.beta/invoices/{id}/document',
-            'invoice_events_endpoint'    => '/v1.beta/invoice_events',
+            'label'     => 'SuperPDP',
+            'enabled'   => '0',
+            'auth_type' => 'oauth2',
+            'client_id' => 'sp-client-id',
         ], $overrides);
     }
 }

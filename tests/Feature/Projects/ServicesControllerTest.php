@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Services;
 use Tests\AbstractTestCase;
 use Tests\Concerns\PerformsCsrfProtectedRequests;
+use Tests\Integration\Support\HttpResponse;
 
 /**
  * Services controller — application/modules/services/controllers/Services.php.
@@ -201,6 +202,139 @@ class ServicesControllerTest extends AbstractTestCase
     }
 
     // -------------------------------------------------------------------------
+    // Client services — on the client form and the client page
+    // -------------------------------------------------------------------------
+
+    #[Test]
+    public function it_links_and_unlinks_existing_services_on_the_client_form(): void
+    {
+        /* Arrange */
+        $this->enableServices();
+        $clientId = $this->seedClient(['client_name' => 'Form Client']);
+        $otherId  = $this->seedClient(['client_name' => 'Other Client']);
+        $old      = $this->seedService('Old Service');
+        $kept     = $this->seedService('Kept Service');
+        $new      = $this->seedService('New Service');
+        $this->linkService($clientId, $old);
+        $this->linkService($clientId, $kept);
+        $this->linkService($otherId, $old);
+
+        /* Act */
+        $response = $this->saveClient($clientId, 'Form Client', ['', (string) $kept, (string) $new, '999999']);
+
+        /* Assert */
+        self::assertTrue($response->isRedirect(), 'A successful update redirects.');
+        $this->assertLinkedServices($clientId, [$kept, $new]);
+        $this->assertLinkedServices($otherId, [$old]);
+    }
+
+    #[Test]
+    public function it_unlinks_every_service_when_none_is_selected_on_the_client_form(): void
+    {
+        /* Arrange */
+        $this->enableServices();
+        $clientId = $this->seedClient(['client_name' => 'Cleared Client']);
+        $this->linkService($clientId, $this->seedService('Cleared Service'));
+
+        /* Act */
+        $this->saveClient($clientId, 'Cleared Client', ['']);
+
+        /* Assert */
+        $this->assertLinkedServices($clientId, []);
+        $this->assertDatabaseHas('ip_services', ['service_name' => 'Cleared Service']);
+    }
+
+    #[Test]
+    public function it_keeps_the_client_services_when_the_form_does_not_send_them(): void
+    {
+        /* Arrange */
+        $this->enableServices();
+        $clientId  = $this->seedClient(['client_name' => 'Untouched Client']);
+        $serviceId = $this->seedService('Untouched Service');
+        $this->linkService($clientId, $serviceId);
+
+        /* Act */
+        $response = $this->saveClient($clientId, 'Untouched Client', null);
+
+        /* Assert */
+        self::assertTrue($response->isRedirect(), 'A successful update redirects.');
+        $this->assertLinkedServices($clientId, [$serviceId]);
+    }
+
+    #[Test]
+    public function it_preselects_the_linked_services_on_the_client_form(): void
+    {
+        /* Arrange */
+        $this->enableServices();
+        $clientId = $this->seedClient(['client_name' => 'Preselected Client']);
+        $linked   = $this->seedService('Linked Service');
+        $free     = $this->seedService('Free Service');
+        $this->linkService($clientId, $linked);
+
+        /* Act */
+        $response = $this->get('/clients/form/' . $clientId);
+
+        /* Assert */
+        $this->assertResponseBodyContains($response, '<option value="' . $linked . '" selected>Linked Service</option>');
+        $this->assertResponseBodyContains($response, '<option value="' . $free . '">Free Service</option>');
+    }
+
+    #[Test]
+    public function it_shows_the_client_services_and_a_way_to_add_one_on_the_client_page(): void
+    {
+        /* Arrange */
+        $this->enableServices();
+        $clientId = $this->seedClient(['client_name' => 'Page Client']);
+        $this->linkService($clientId, $this->seedService('<b>Page</b> Service'));
+        $this->seedService('Unrelated Service');
+
+        /* Act */
+        $response = $this->get('/clients/view/' . $clientId);
+
+        /* Assert */
+        $this->assertResponseBodyContains($response, '&lt;b&gt;Page&lt;/b&gt; Service');
+        $this->assertResponseBodyNotContains($response, 'Unrelated Service');
+        $this->assertResponseBodyContains($response, 'services/form_client/' . $clientId);
+    }
+
+    #[Test]
+    public function it_hides_the_client_services_when_services_are_disabled(): void
+    {
+        /* Arrange */
+        $clientId = $this->seedClient(['client_name' => 'Disabled Client']);
+        $this->linkService($clientId, $this->seedService('Hidden Service'));
+
+        /* Act */
+        $form = $this->get('/clients/form/' . $clientId);
+        $page = $this->get('/clients/view/' . $clientId);
+
+        /* Assert */
+        $this->assertResponseBodyContains($form, 'Disabled Client');
+        $this->assertResponseBodyNotContains($form, 'client_services');
+        $this->assertResponseBodyContains($page, 'Disabled Client');
+        $this->assertResponseBodyNotContains($page, 'Hidden Service');
+    }
+
+    #[Test]
+    public function it_removes_the_service_links_of_a_deleted_client(): void
+    {
+        /* Arrange */
+        $clientId  = $this->seedClient(['client_name' => 'Deleted Client']);
+        $keptId    = $this->seedClient(['client_name' => 'Kept Client']);
+        $serviceId = $this->seedService('Shared Service');
+        $this->linkService($clientId, $serviceId);
+        $this->linkService($keptId, $serviceId);
+
+        /* Act */
+        $this->post('/clients/delete/' . $clientId, []);
+
+        /* Assert */
+        $this->assertDatabaseMissing('ip_clients', ['client_id' => $clientId]);
+        $this->assertLinkedServices($clientId, []);
+        $this->assertLinkedServices($keptId, [$serviceId]);
+    }
+
+    // -------------------------------------------------------------------------
     // Downstream flow — services feed the invoice/quote service picker
     // -------------------------------------------------------------------------
 
@@ -286,5 +420,35 @@ class ServicesControllerTest extends AbstractTestCase
     protected function seedService(string $name): int
     {
         return $this->databaseInsert('ip_services', ['service_name' => $name]);
+    }
+
+    private function enableServices(): void
+    {
+        $this->databaseInsert('ip_settings', ['setting_key' => 'enable_services', 'setting_value' => '1']);
+    }
+
+    private function linkService(int $clientId, int $serviceId): void
+    {
+        $this->databaseInsert('ip_client_services', ['client_id' => $clientId, 'service_id' => $serviceId]);
+    }
+
+    /** @param list<int> $serviceIds */
+    private function assertLinkedServices(int $clientId, array $serviceIds): void
+    {
+        $this->assertDatabaseCount('ip_client_services', count($serviceIds), ['client_id' => $clientId]);
+        foreach ($serviceIds as $serviceId) {
+            $this->assertDatabaseHas('ip_client_services', ['client_id' => $clientId, 'service_id' => $serviceId]);
+        }
+    }
+
+    /** @param list<string>|null $services */
+    private function saveClient(int $clientId, string $name, ?array $services): HttpResponse
+    {
+        $payload = ['client_name' => $name, 'is_update' => '1', 'btn_submit' => '1'];
+        if ($services !== null) {
+            $payload['client_services'] = $services;
+        }
+
+        return $this->post('/clients/form/' . $clientId, $payload);
     }
 }

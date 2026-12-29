@@ -509,6 +509,32 @@ foreach ($custom_fields as $custom_field) {
         </div>
 
 <?php
+if (get_setting('enable_services') == 1) {
+    ?>
+        <div class="row"><!-- Services -->
+            <div class="col-xs-12 col-sm-6">
+                <div class="panel panel-default">
+                    <div class="panel-heading"><?php _trans('services'); ?></div>
+                    <div class="panel-body">
+                        <input type="hidden" name="client_services[]" value="">
+                        <select name="client_services[]" id="client_services" class="form-control simple-select" multiple
+                                aria-label="<?php _trans('services'); ?>">
+<?php
+    foreach ($services as $service) {
+        $selected = in_array($service['service_id'], $client_services) ? ' selected' : '';
+        ?>
+                            <option value="<?php echo (int) $service['service_id']; ?>"<?php echo $selected; ?>><?php _htmlsc($service['service_name']); ?></option>
+<?php
+    }
+    ?>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+<?php
+} // End if services
+
 if ($default_custom) {
     ?>
         <div class="row"><!-- Custom -->

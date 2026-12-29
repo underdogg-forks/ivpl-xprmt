@@ -95,12 +95,31 @@ final class NewProviderOnBaseTest extends TestCase
     public function it_builds_the_status_url_from_the_endpoint_template(): void
     {
         $this->http->queue[] = ['success' => true, 'http_code' => 200, 'response' => ['id' => 'a/b', 'status' => 'sent']];
-        $client              = new IntegrationClient(new DemoPdpClient($this->http), ['access_token' => 'tok-1', 'api_base_url' => 'https://alt.test/']);
+        $client              = new IntegrationClient(new DemoPdpClient($this->http), ['access_token' => 'tok-1']);
 
         $result = $client->getInvoiceStatus('a/b');
 
-        self::assertSame('https://alt.test/v1/invoices/a%2Fb', $this->http->calls[0][1]);
+        self::assertSame('https://api.demo-pdp.test/v1/invoices/a%2Fb', $this->http->calls[0][1]);
         self::assertSame('sent', $result['status']);
+    }
+
+    #[Test]
+    public function it_uses_the_urls_of_the_class_when_older_stored_settings_hold_other_ones(): void
+    {
+        /* Arrange */
+        $this->http->queue[] = ['success' => true, 'http_code' => 201, 'response' => ['invoice' => ['id' => 'dp-9', 'status' => 'queued']]];
+        $client              = new IntegrationClient(new DemoPdpClient($this->http), [
+            'access_token'     => 'tok-1',
+            'api_base_url'     => 'https://old.demo-pdp.test',
+            'invoice_endpoint' => '/v0/invoices',
+        ]);
+
+        /* Act */
+        $client->sendInvoice('/tmp/inv-7.pdf', []);
+
+        /* Assert */
+        self::assertSame('https://api.demo-pdp.test/v1/invoices', $this->http->calls[0][1]);
+        self::assertSame('tok-1', $this->http->calls[0][2]['bearer'], 'Stored credentials are still used.');
     }
 
     #[Test]

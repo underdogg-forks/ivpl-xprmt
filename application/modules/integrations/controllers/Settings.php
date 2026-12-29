@@ -15,6 +15,7 @@ class Settings extends Admin_Controller
 
         require_once APPPATH . 'modules/integrations/libraries/IntegrationClientRegistry.php';
         require_once APPPATH . 'modules/integrations/libraries/IntegrationSettingsForm.php';
+        require_once APPPATH . 'modules/integrations/libraries/IntegrationClient.php';
     }
 
     public function index()
@@ -170,7 +171,7 @@ class Settings extends Admin_Controller
         try {
             $settings = $this->Merchant_clients_model->get_settings($provider);
             $client   = (new IntegrationClientRegistry())->getClient($provider['merchant_type']);
-            $probe    = $client->ping($settings);
+            $probe    = $client->ping(IntegrationClient::effectiveSettings($client, $settings));
 
             $result['reachable'] = (bool) ($probe['reachable'] ?? false);
             $result['http_code'] = (int) ($probe['http_code'] ?? 0);

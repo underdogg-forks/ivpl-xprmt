@@ -57,7 +57,7 @@ final class EInvoiceProfileRegistry
                 'urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0',
                 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0',
                 PeppolDocumentType::BillingInvoice->value,
-                ['letspeppol', 'acube', 'dokapi', 'arratech', 'storecove']
+                ['letspeppol']
             ),
             new EInvoiceProfile(
                 'Facturxv10',
@@ -212,7 +212,7 @@ final class EInvoiceProfileRegistry
                 null,
                 null,
                 null,
-                ['b2brouter']
+                []
             ),
             new EInvoiceProfile(
                 'Fatturapav12',
@@ -231,7 +231,7 @@ final class EInvoiceProfileRegistry
                 null,
                 null,
                 null,
-                ['acube']
+                []
             ),
         ]);
     }

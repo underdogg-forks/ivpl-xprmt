@@ -228,8 +228,6 @@ Configuration parameters:
 | ------------- | ------------------- |
 | client_id     | OAuth Client ID     |
 | client_secret | OAuth Client Secret |
-| token_url     | Token endpoint      |
-| api_base_url  | Base API URL        |
 
 ### Default Endpoints
 
@@ -270,7 +268,6 @@ Configuration parameters:
 | Parameter    | Description      |
 | ------------ | ---------------- |
 | access_token | API Access Token |
-| api_base_url | Base API URL     |
 
 ### Default Endpoints
 
@@ -300,7 +297,7 @@ invoice resource.
 LetsPeppol uses OAuth2 client credentials and accepts the Peppol BIS Billing
 and XRechnung UBL profiles enabled in the profile registry. Invoice, status,
 incoming-invoice, event, participant, credit-note, document, and transmission
-endpoints are configurable because their paths depend on the provider contract.
+endpoints are defined in `LetsPeppolClient`.
 
 ---
 
@@ -314,6 +311,14 @@ Navigation:
 Settings
 → eInvoice
 ```
+
+---
+
+## API URLs
+
+The settings form asks for credentials and options only. API URLs and paths are
+the same for every user, so they live in the `defaultSettings()` of the provider
+class. Values for them in older stored settings are ignored.
 
 ---
 
@@ -462,11 +467,6 @@ class MyClient implements IntegrationClientInterface
                 'required'  => true,
                 'sensitive' => true,
             ],
-            'api_base_url' => [
-                'type'     => 'url',
-                'label'    => 'api_base_url',
-                'required' => true,
-            ],
         ];
     }
 
@@ -509,7 +509,8 @@ class MyClient implements IntegrationClientInterface
 
 Supported field types are `text`, `password`, `url`, `path`, `checkbox`, and
 `select`. The registry discovers the file, creates its database entry, and the
-form is generated from `settingsSchema()`. Sensitive values are never rendered,
+form is generated from `settingsSchema()`. Keep API URLs and paths out of the
+schema; `defaultSettings()` is the place for them. Sensitive values are never rendered,
 and submitting an empty sensitive field preserves the stored secret.
 
 ---
