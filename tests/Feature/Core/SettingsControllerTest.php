@@ -723,11 +723,6 @@ class SettingsControllerTest extends AbstractTestCase
         self::assertStringNotContainsString('<form method="post" action="http://localhost/settings/remove_logo', $body, 'A nested form is dropped by browsers.');
     }
 
-    private function setSetting(string $key, string $value): void
-    {
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => $key, 'setting_value' => '']);
-        $this->databaseUpdate('ip_settings', ['setting_value' => $value], ['setting_key' => $key]);
-    }
     #[Test]
     /* Regression for GHSA-82h8-735g-3pfp: DISABLE_SETUP flag blocks peer-admin settings changes */
     public function it_refuses_peer_admin_changing_settings_when_disable_setup_is_true(): void
@@ -743,7 +738,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: peer admin tries to post settings */
         $response = $this->post('/settings', [
-            'settings' => ['date_format' => 'd-m-Y'],
+            'settings'   => ['date_format' => 'd-m-Y'],
             'btn_submit' => '1',
         ]);
 
@@ -767,9 +762,9 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: peer admin posts settings */
         $response = $this->post('/settings', [
-            'settings'   => [
-                'date_format'   => 'd-m-Y',
-                'btn_submit'    => '1',
+            'settings' => [
+                'date_format' => 'd-m-Y',
+                'btn_submit'  => '1',
             ],
         ]);
 
@@ -929,7 +924,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: the peer admin submits SMTP settings */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'email_send_method'   => 'smtp',
                 'smtp_server_address' => 'attacker-controlled.invalid',
                 'smtp_port'           => '2525',
@@ -977,7 +972,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: uppercase key variants */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'SMTP_SERVER_ADDRESS' => 'attacker-controlled.invalid',
                 'SMTP_PORT'           => '2525',
                 'EMAIL_SEND_METHOD'   => 'smtp',
@@ -1024,7 +1019,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'smtp_password' => 'attacker-chosen-password',
             ],
             'btn_submit' => '1',
@@ -1046,7 +1041,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'email_send_method'   => 'smtp',
                 'smtp_server_address' => 'mail.example.invalid',
                 'smtp_port'           => '587',
@@ -1092,7 +1087,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: mix an SMTP key with a non-SMTP key */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'date_format'         => 'd-m-Y',
                 'smtp_server_address' => 'attacker-controlled.invalid',
             ],
@@ -1127,7 +1122,7 @@ class SettingsControllerTest extends AbstractTestCase
     {
         /* Act */
         $response = $this->post('/settings', [
-            'settings' => ['cron_key' => 'updated-cron-key-123'],
+            'settings'   => ['cron_key' => 'updated-cron-key-123'],
             'btn_submit' => '1',
         ]);
 
@@ -1144,7 +1139,7 @@ class SettingsControllerTest extends AbstractTestCase
         $response = $this->post('/settings', [
             'settings' => [
                 'date_format' => '\o\n\f\o\c\u\s=\a\l\e\r\t(1) \a\u\t\o\f\o\c\u\s \x=',
-                'btn_submit' => '1',
+                'btn_submit'  => '1',
             ],
         ]);
 
@@ -1161,7 +1156,7 @@ class SettingsControllerTest extends AbstractTestCase
         $response = $this->post('/settings', [
             'settings' => [
                 'date_format' => 'd/m/Y',
-                'btn_submit' => '1',
+                'btn_submit'  => '1',
             ],
         ]);
 
@@ -1195,7 +1190,7 @@ class SettingsControllerTest extends AbstractTestCase
             $response = $this->post('/settings', [
                 'settings' => [
                     'date_format' => $format,
-                    'btn_submit' => '1',
+                    'btn_submit'  => '1',
                 ],
             ]);
 
@@ -1207,29 +1202,82 @@ class SettingsControllerTest extends AbstractTestCase
 
     #[Test]
     #[Group('security')]
-    public function it_handles_empty_encryption_key_without_crashing(): void
+    public function it_warns_when_the_encryption_key_is_empty(): void
     {
-        /* Arrange: simulate empty encryption key */
-        $this->withEnvironment(['ENCRYPTION_KEY' => '']);
+        /*
+         * Regression for GHSA-f5p4-g442-828c: on file-based installs the key was read with
+         * getenv(), which never sees ipconfig.php values, so secrets were encrypted under the
+         * public sha256(""). The read is fixed (env()); the empty-key case still deserves a
+         * visible warning. Setup flags are set true so the encryption-key warning is the ONLY
+         * warning in the response — the assertion proves the right thing was served.
+         */
 
-        /* Act: load any admin page */
+        /* Arrange */
+        $this->withEnvironment([
+            'ENCRYPTION_KEY'  => '',
+            'SETUP_COMPLETED' => 'true',
+            'DISABLE_SETUP'   => 'true',
+        ]);
+        $this->rebindSessionCredentialForEncryptionKey('');
+
+        /* Act */
         $response = $this->get('/settings');
 
-        /* Assert: no 500 error (redirect or 200 is acceptable) */
-        $this->assertNotSame(500, $response->statusCode(), 'Settings page should not crash with empty ENCRYPTION_KEY');
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'ENCRYPTION_KEY is empty');
+        $this->assertResponseBodyContains($response, 'encrypted with a known empty key');
     }
 
     #[Test]
     #[Group('security')]
-    public function it_handles_valid_encryption_key(): void
+    public function it_does_not_warn_about_the_encryption_key_when_one_is_set(): void
     {
-        /* Arrange: simulate valid encryption key */
-        $this->withEnvironment(['ENCRYPTION_KEY' => '0123456789abcdef0123456789abcdef']);
+        /* Arrange: positive control — the warning is key-specific, not always shown */
+        $this->withEnvironment([
+            'ENCRYPTION_KEY'  => '0123456789abcdef0123456789abcdef',
+            'SETUP_COMPLETED' => 'true',
+            'DISABLE_SETUP'   => 'true',
+        ]);
 
-        /* Act: load any admin page */
+        /* Act */
         $response = $this->get('/settings');
 
-        /* Assert: page loads normally */
+        /* Assert */
         $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyNotContains($response, 'ENCRYPTION_KEY is empty');
+    }
+
+    #[Test]
+    #[Group('security')]
+    public function it_merges_the_encryption_key_warning_with_the_setup_flag_warnings(): void
+    {
+        /*
+         * The encryption-key warning shares the alert_warning flash key with the setup-flag
+         * warning; a second set_flashdata() would silently replace the first. Both must be
+         * visible in one message.
+         */
+
+        /* Arrange: DISABLE_SETUP=false warns without redirecting to the wizard */
+        $this->withEnvironment([
+            'ENCRYPTION_KEY'  => '',
+            'SETUP_COMPLETED' => 'true',
+            'DISABLE_SETUP'   => 'false',
+        ]);
+        $this->rebindSessionCredentialForEncryptionKey('');
+
+        /* Act */
+        $response = $this->get('/settings');
+
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'ENCRYPTION_KEY is empty');
+        $this->assertResponseBodyContains($response, 'DISABLE_SETUP is set to false');
+    }
+
+    private function setSetting(string $key, string $value): void
+    {
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => $key, 'setting_value' => '']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => $value], ['setting_key' => $key]);
     }
 }
