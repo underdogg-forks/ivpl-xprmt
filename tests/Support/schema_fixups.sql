@@ -58,14 +58,17 @@ CREATE TABLE `ip_user_custom` (
   UNIQUE (`user_id`, `user_custom_fieldid`)
 );
 
-ALTER TABLE `ip_custom_fields` DROP COLUMN `custom_field_column`;
+-- Only drop column if it exists (MySQL 8.0+ supports IF EXISTS)
+-- For MySQL 5.7 compatibility, we use a conditional approach in the PHP script
+ALTER TABLE `ip_custom_fields` DROP COLUMN IF EXISTS `custom_field_column`;
 
-ALTER TABLE `ip_users` ADD COLUMN `user_all_clients` INT(1) NOT NULL DEFAULT 0;
+ALTER TABLE `ip_users` ADD COLUMN IF NOT EXISTS `user_all_clients` INT(1) NOT NULL DEFAULT 0;
 
-CREATE TABLE IF NOT EXISTS `ip_client_services` (
-  `client_id`  INT NOT NULL,
-  `service_id` INT NOT NULL,
+-- E-invoicing columns (from migration 039_1.6.3.sql)
+ALTER TABLE `ip_clients` ADD COLUMN IF NOT EXISTS `client_einvoicing_active` TINYINT(1) NOT NULL DEFAULT 0;
+ALTER TABLE `ip_clients` ADD COLUMN IF NOT EXISTS `client_einvoicing_version` VARCHAR(25) DEFAULT NULL;
 
-  PRIMARY KEY (`client_id`, `service_id`),
-  KEY `idx_client_services_service_id` (`service_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+-- User tax code column (from migration 003_1.1.0.sql)
+ALTER TABLE `ip_invoices` ADD COLUMN IF NOT EXISTS `user_tax_code` VARCHAR(100) NOT NULL DEFAULT '';
+ALTER TABLE `ip_invoices` ADD COLUMN IF NOT EXISTS `user_company` VARCHAR(100) NOT NULL DEFAULT '';
+ALTER TABLE `ip_invoices` ADD COLUMN IF NOT EXISTS `user_vat_id` VARCHAR(100) NOT NULL DEFAULT '';

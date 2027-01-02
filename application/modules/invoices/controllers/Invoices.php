@@ -219,6 +219,7 @@ class Invoices extends Admin_Controller
                 'invoice_statuses'   => $this->mdl_invoices->statuses(),
                 'payment_cf_exist'   => $payment_cf_exist,
                 'legacy_calculation' => config_item('legacy_calculation'),
+                'invoice_level_taxes_present' => invoice_has_invoice_level_taxes($invoice_id),
             ]
         );
 
@@ -302,9 +303,20 @@ class Invoices extends Admin_Controller
 
     public function generate_xml($invoice_id): void
     {
+        // Security: cast to int to prevent type juggling issues with MySQL loose comparison
+        $invoice_id = (int) $invoice_id;
+
         $invoice = $this->mdl_invoices->get_by_id($invoice_id);
         if ( ! $invoice) {
             show_404();
+        }
+
+        // Load client to get e-invoicing settings
+        $this->load->model('clients/mdl_clients');
+        $client = $this->mdl_clients->get_by_id($invoice->client_id);
+        if ($client) {
+            $invoice->client_einvoicing_active  = $client->client_einvoicing_active ?? 0;
+            $invoice->client_einvoicing_version = $client->client_einvoicing_version ?? '';
         }
 
         $this->load->model('invoices/mdl_items');
@@ -314,6 +326,16 @@ class Invoices extends Admin_Controller
         $einvoice = get_einvoice_usage($invoice, $items, false);
         if ( ! $einvoice->user) {
             show_404();
+        }
+
+        // Check for invoice-level taxes which are not supported in e-invoices
+        if (invoice_has_invoice_level_taxes($invoice_id)) {
+            $this->output->set_status_header(400);
+            $this->output->set_content_type('text/plain');
+            $this->output->set_output(trans('invoice_level_taxes_not_supported_in_einvoice')
+                . "\n\n" . trans('remove_invoice_taxes_before_generating_einvoice'));
+
+            return;
         }
 
         // eInvoice library to Generate the appropriate UBL/CII or false
@@ -363,6 +385,12 @@ class Invoices extends Admin_Controller
     {
         if ( ! $this->ensure_valid_post_request('invoices/view/' . $invoice_id)) {
             return;
+        }
+
+        // Security: only the primary administrator may delete invoice tax rates
+        // (GHSA-97wx-pmp5-gj77 - cross-document tax-rate deletion).
+        if ((int) $this->session->userdata('user_id') !== 1) {
+            show_error(trans('access_denied'), 403);
         }
 
         $this->load->model('invoices/mdl_invoice_tax_rates');

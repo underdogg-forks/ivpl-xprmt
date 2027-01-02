@@ -2,14 +2,16 @@
 
 define('CI_TESTING', true);
 define('CI_INTEGRATION_TESTING', true);
+define('IP_DEBUG', true); // Enable debug logging for tests
 
 $basePath = dirname(__DIR__);
 define('ROOT_PATH', $basePath);
 
 require_once $basePath . '/bootstrap/kernel.php';
 
-// Isolated unit tests load application libraries without the CodeIgniter
-// request lifecycle. Keep application logging calls harmless in that context.
+// Apply schema fixups for test database
+require_once $basePath . '/tests/Support/schema_fixups.php';
+
 if ( ! function_exists('log_message')) {
     function log_message(string $level, string $message): void {}
 }
