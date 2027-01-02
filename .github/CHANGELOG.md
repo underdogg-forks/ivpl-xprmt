@@ -39,7 +39,8 @@ Thanks to [@1icarus2](https://github.com/1icarus2), [@Iweisc](https://github.com
 [@ashrexon](https://github.com/ashrexon), [@Tonoss-412](https://github.com/Tonoss-412),
 [@de3erve-hunter](https://github.com/de3erve-hunter), [@Vijay-raghav7](https://github.com/Vijay-raghav7),
 [@IamLeandrooooo](https://github.com/IamLeandrooooo), [@lagathos](https://github.com/lagathos),
-[@SonNTB21DCAT164](https://github.com/SonNTB21DCAT164), [@lukasz-rybak](https://github.com/lukasz-rybak)
+[@SonNTB21DCAT164](https://github.com/SonNTB21DCAT164), [@lukasz-rybak](https://github.com/lukasz-rybak),
+[@smithdesign77](https://github.com/smithdesign77)
 for responsibly disclosing the issues resolved or
 in progress in this release. A special thanks to [@Iweisc](https://github.com/Iweisc) for the detailed,
 reproducible bug reports (payment status, recurring start date and item deletion discount) listed
@@ -268,6 +269,8 @@ exposure and for the URL Rewrite rules that the shipped `web.config` is built on
 - **<=v1.7.2 admin post-auth RCE via validation-rule injection ([GHSA-xrw3-vmfg-fhj5](https://github.com/InvoicePlane/InvoicePlane/security/advisories/GHSA-xrw3-vmfg-fhj5)):** an authenticated administrator could inject PHP code through validation rules passed in request data, achieving remote code execution. **Fix:** validation rules are no longer accepted from user-supplied input; all rules are defined server-side as constants. Thanks to [@pANz0e](https://github.com/pANz0e) for responsible disclosure.
 
 ### Bug fixes
+
+- [#1846](https://github.com/InvoicePlane/InvoicePlane/issues/1846) — **E-invoice generation with invoice-level taxes produced a silent total divergence:** invoice-level taxes (only applicable in legacy calculation mode) were counted in the PDF total but omitted from the generated e-invoice (UBL/CII) XML, so the same invoice showed different totals in its two formats. `invoice_has_invoice_level_taxes()` now detects nonzero invoice-level tax rows, the invoice view warns when e-invoicing is active, and `Invoices::generate_xml()` refuses generation with HTTP 400 and an actionable message explaining that the invoice-level taxes must be removed in favour of per-line VAT (`LEGACY_CALCULATION=false`). The XML generator also logs a warning for any remaining path that reaches it. Thanks to [@smithdesign77](https://github.com/smithdesign77) for reporting the issue.
 
 - **Invoice and quote endpoints that accepted what they should refuse:** the invoice validation never enforced `user_id` (`rule` instead of `rules`) or `invoice_time_created` (no `field`), and `invoice_number` accepted markup characters; the archive search passed user input into `glob()` as a pattern; deleting an invoice or quote item only checked that the invoice or quote exists, so an item of another document could be deleted through it; `quotes/ajax/modal_quote_to_invoice` dereferenced a missing quote; and the aging report compared due dates with `NOW()` instead of `CURDATE()`, so an invoice counted in the wrong bucket depending on the time of day.
 
