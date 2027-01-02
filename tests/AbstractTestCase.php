@@ -367,6 +367,29 @@ abstract class AbstractTestCase extends PhpUnitTestCase
         self::assertSame((string) file_get_contents($path), $response->body());
     }
 
+    /**
+     * Rebind the session credential fingerprint to a specific ENCRYPTION_KEY value.
+     *
+     * bindSessionToStoredCredentials() computes the HMAC with the key loaded in the PARENT
+     * process. A test that overrides ENCRYPTION_KEY through withEnvironment() changes the
+     * key the SUBPROCESS revalidates against, so the stored fingerprint must be recomputed
+     * with the same key or User_Controller rejects the session with a 307.
+     */
+    protected function rebindSessionCredentialForEncryptionKey(string $encryptionKey): void
+    {
+        $userId = (int) ($this->sessionData['user_id'] ?? 0);
+        if ($userId === 0) {
+            return;
+        }
+
+        $user = $this->databaseFetchOne('ip_users', ['user_id' => $userId]);
+        if ( ! $user) {
+            return;
+        }
+
+        $this->sessionData['user_credential'] = hash_hmac('sha256', (string) $user['user_password'], $encryptionKey);
+    }
+
     private function bindSessionToStoredCredentials(int $userId): void
     {
         // User_Controller::revalidate_user_type() rejects any session lacking the stored

@@ -428,6 +428,74 @@ class SettingsControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_refuses_a_case_variant_key_bypassing_first_day_of_week_validation(): void
+    {
+        /*
+         * Whack-a-mole sweep of the case-insensitive setting_key collation
+         * (utf8mb3_general_ci): the === key comparisons below the save loop are case sensitive,
+         * so settings[FIRST_DAY_OF_WEEK] skipped the allowlist. As warned in the
+         * GHSA-wg8v-q9w9-w923 report, the double-write then lands the unvalidated value on the
+         * canonical row. The payload must be refused, not merely escaped at render time.
+         */
+
+        /* Arrange */
+        $this->setSetting('cron_key', 'original-cron-key');
+        $this->setSetting('first_day_of_week', '0');
+        $payload = "1' + window['ale'+'rt']('XSS') + '";
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['FIRST_DAY_OF_WEEK' => $payload, 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert: refused before any write, in either casing */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseMissing('ip_settings', ['setting_key' => 'first_day_of_week', 'setting_value' => $payload]);
+        $this->assertDatabaseMissing('ip_settings', ['setting_key' => 'FIRST_DAY_OF_WEEK', 'setting_value' => $payload]);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
+
+    #[Test]
+    public function it_refuses_a_case_variant_logo_key_bypassing_filename_validation(): void
+    {
+        /* Arrange: the canonical row exists, as it does on any install with a logo configured */
+        $this->setSetting('cron_key', 'original-cron-key');
+        $this->setSetting('invoice_logo', 'legit-logo.png');
+
+        /* Act: INVOICE_LOGO skips the === 'invoice_logo' validate_safe_filename() check */
+        $response = $this->post('/settings', ['settings' => ['INVOICE_LOGO' => '../../evil.png', 'cron_key' => 'must-not-be-saved'], 'btn_submit' => '1']);
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseMissing('ip_settings', ['setting_key' => 'INVOICE_LOGO', 'setting_value' => '../../evil.png']);
+        $this->assertDatabaseMissing('ip_settings', ['setting_key' => 'invoice_logo', 'setting_value' => '../../evil.png']);
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'cron_key', 'setting_value' => 'original-cron-key']);
+    }
+
+    #[Test]
+    public function it_normalizes_a_valid_case_variant_key_to_the_stored_form(): void
+    {
+        /*
+         * Positive control: a case-variant key carrying a VALID value is normalized to the
+         * canonical stored form, so the setting still saves (under the lowercase key) and no
+         * duplicate case-variant row is created.
+         */
+
+        /* Arrange */
+        $this->setSetting('first_day_of_week', '0');
+
+        /* Act */
+        $response = $this->post('/settings', ['settings' => ['FIRST_DAY_OF_WEEK' => '1'], 'btn_submit' => '1']);
+
+        /* Assert */
+        $this->assertResponseRedirectsToRoute($response, 'settings');
+        $this->assertDatabaseHas('ip_settings', ['setting_key' => 'first_day_of_week', 'setting_value' => '1']);
+
+        // Case-sensitive: the collation makes setting_key = 'FIRST_DAY_OF_WEEK' match the
+        // lowercase row too, so check the exact stored form with BINARY.
+        $variant_rows = $this->databaseSelect('SELECT COUNT(*) AS c FROM ip_settings WHERE setting_key = BINARY ?', ['FIRST_DAY_OF_WEEK']);
+        self::assertSame(0, (int) $variant_rows[0]['c'], 'A case-variant key must be normalized, not stored as a duplicate row.');
+    }
+
+    #[Test]
     #[DataProvider('invalidAdminSettingValues')]
     public function it_refuses_an_invalid_admin_setting_and_saves_none_of_the_batch(string $key, string $value): void
     {
@@ -655,11 +723,6 @@ class SettingsControllerTest extends AbstractTestCase
         self::assertStringNotContainsString('<form method="post" action="http://localhost/settings/remove_logo', $body, 'A nested form is dropped by browsers.');
     }
 
-    private function setSetting(string $key, string $value): void
-    {
-        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => $key, 'setting_value' => '']);
-        $this->databaseUpdate('ip_settings', ['setting_value' => $value], ['setting_key' => $key]);
-    }
     #[Test]
     /* Regression for GHSA-82h8-735g-3pfp: DISABLE_SETUP flag blocks peer-admin settings changes */
     public function it_refuses_peer_admin_changing_settings_when_disable_setup_is_true(): void
@@ -675,7 +738,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: peer admin tries to post settings */
         $response = $this->post('/settings', [
-            'settings' => ['date_format' => 'd-m-Y'],
+            'settings'   => ['date_format' => 'd-m-Y'],
             'btn_submit' => '1',
         ]);
 
@@ -699,9 +762,9 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: peer admin posts settings */
         $response = $this->post('/settings', [
-            'settings'   => [
-                'date_format'   => 'd-m-Y',
-                'btn_submit'    => '1',
+            'settings' => [
+                'date_format' => 'd-m-Y',
+                'btn_submit'  => '1',
             ],
         ]);
 
@@ -861,7 +924,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: the peer admin submits SMTP settings */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'email_send_method'   => 'smtp',
                 'smtp_server_address' => 'attacker-controlled.invalid',
                 'smtp_port'           => '2525',
@@ -909,7 +972,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: uppercase key variants */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'SMTP_SERVER_ADDRESS' => 'attacker-controlled.invalid',
                 'SMTP_PORT'           => '2525',
                 'EMAIL_SEND_METHOD'   => 'smtp',
@@ -956,7 +1019,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'smtp_password' => 'attacker-chosen-password',
             ],
             'btn_submit' => '1',
@@ -978,7 +1041,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'email_send_method'   => 'smtp',
                 'smtp_server_address' => 'mail.example.invalid',
                 'smtp_port'           => '587',
@@ -1024,7 +1087,7 @@ class SettingsControllerTest extends AbstractTestCase
 
         /* Act: mix an SMTP key with a non-SMTP key */
         $response = $this->post('/settings', [
-            'settings'   => [
+            'settings' => [
                 'date_format'         => 'd-m-Y',
                 'smtp_server_address' => 'attacker-controlled.invalid',
             ],
@@ -1059,7 +1122,7 @@ class SettingsControllerTest extends AbstractTestCase
     {
         /* Act */
         $response = $this->post('/settings', [
-            'settings' => ['cron_key' => 'updated-cron-key-123'],
+            'settings'   => ['cron_key' => 'updated-cron-key-123'],
             'btn_submit' => '1',
         ]);
 
@@ -1076,7 +1139,7 @@ class SettingsControllerTest extends AbstractTestCase
         $response = $this->post('/settings', [
             'settings' => [
                 'date_format' => '\o\n\f\o\c\u\s=\a\l\e\r\t(1) \a\u\t\o\f\o\c\u\s \x=',
-                'btn_submit' => '1',
+                'btn_submit'  => '1',
             ],
         ]);
 
@@ -1093,7 +1156,7 @@ class SettingsControllerTest extends AbstractTestCase
         $response = $this->post('/settings', [
             'settings' => [
                 'date_format' => 'd/m/Y',
-                'btn_submit' => '1',
+                'btn_submit'  => '1',
             ],
         ]);
 
@@ -1127,7 +1190,7 @@ class SettingsControllerTest extends AbstractTestCase
             $response = $this->post('/settings', [
                 'settings' => [
                     'date_format' => $format,
-                    'btn_submit' => '1',
+                    'btn_submit'  => '1',
                 ],
             ]);
 
@@ -1135,5 +1198,86 @@ class SettingsControllerTest extends AbstractTestCase
             $this->assertResponseStatusCode($response, 303, sprintf('Valid date_format %s must be accepted', $format));
             $this->assertDatabaseHas('ip_settings', ['setting_key' => 'date_format', 'setting_value' => $format]);
         }
+    }
+
+    #[Test]
+    #[Group('security')]
+    public function it_warns_when_the_encryption_key_is_empty(): void
+    {
+        /*
+         * Regression for GHSA-f5p4-g442-828c: on file-based installs the key was read with
+         * getenv(), which never sees ipconfig.php values, so secrets were encrypted under the
+         * public sha256(""). The read is fixed (env()); the empty-key case still deserves a
+         * visible warning. Setup flags are set true so the encryption-key warning is the ONLY
+         * warning in the response — the assertion proves the right thing was served.
+         */
+
+        /* Arrange */
+        $this->withEnvironment([
+            'ENCRYPTION_KEY'  => '',
+            'SETUP_COMPLETED' => 'true',
+            'DISABLE_SETUP'   => 'true',
+        ]);
+        $this->rebindSessionCredentialForEncryptionKey('');
+
+        /* Act */
+        $response = $this->get('/settings');
+
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'ENCRYPTION_KEY is empty');
+        $this->assertResponseBodyContains($response, 'encrypted with a known empty key');
+    }
+
+    #[Test]
+    #[Group('security')]
+    public function it_does_not_warn_about_the_encryption_key_when_one_is_set(): void
+    {
+        /* Arrange: positive control — the warning is key-specific, not always shown */
+        $this->withEnvironment([
+            'ENCRYPTION_KEY'  => '0123456789abcdef0123456789abcdef',
+            'SETUP_COMPLETED' => 'true',
+            'DISABLE_SETUP'   => 'true',
+        ]);
+
+        /* Act */
+        $response = $this->get('/settings');
+
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyNotContains($response, 'ENCRYPTION_KEY is empty');
+    }
+
+    #[Test]
+    #[Group('security')]
+    public function it_merges_the_encryption_key_warning_with_the_setup_flag_warnings(): void
+    {
+        /*
+         * The encryption-key warning shares the alert_warning flash key with the setup-flag
+         * warning; a second set_flashdata() would silently replace the first. Both must be
+         * visible in one message.
+         */
+
+        /* Arrange: DISABLE_SETUP=false warns without redirecting to the wizard */
+        $this->withEnvironment([
+            'ENCRYPTION_KEY'  => '',
+            'SETUP_COMPLETED' => 'true',
+            'DISABLE_SETUP'   => 'false',
+        ]);
+        $this->rebindSessionCredentialForEncryptionKey('');
+
+        /* Act */
+        $response = $this->get('/settings');
+
+        /* Assert */
+        $this->assertResponseStatusCode($response, 200);
+        $this->assertResponseBodyContains($response, 'ENCRYPTION_KEY is empty');
+        $this->assertResponseBodyContains($response, 'DISABLE_SETUP is set to false');
+    }
+
+    private function setSetting(string $key, string $value): void
+    {
+        $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => $key, 'setting_value' => '']);
+        $this->databaseUpdate('ip_settings', ['setting_value' => $value], ['setting_key' => $key]);
     }
 }
