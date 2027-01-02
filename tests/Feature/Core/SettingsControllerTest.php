@@ -1136,4 +1136,32 @@ class SettingsControllerTest extends AbstractTestCase
             $this->assertDatabaseHas('ip_settings', ['setting_key' => 'date_format', 'setting_value' => $format]);
         }
     }
+
+    #[Test]
+    #[Group('security')]
+    public function it_handles_empty_encryption_key_without_crashing(): void
+    {
+        /* Arrange: simulate empty encryption key */
+        $this->withEnvironment(['ENCRYPTION_KEY' => '']);
+
+        /* Act: load any admin page */
+        $response = $this->get('/settings');
+
+        /* Assert: no 500 error (redirect or 200 is acceptable) */
+        $this->assertNotSame(500, $response->statusCode(), 'Settings page should not crash with empty ENCRYPTION_KEY');
+    }
+
+    #[Test]
+    #[Group('security')]
+    public function it_handles_valid_encryption_key(): void
+    {
+        /* Arrange: simulate valid encryption key */
+        $this->withEnvironment(['ENCRYPTION_KEY' => '0123456789abcdef0123456789abcdef']);
+
+        /* Act: load any admin page */
+        $response = $this->get('/settings');
+
+        /* Assert: page loads normally */
+        $this->assertResponseStatusCode($response, 200);
+    }
 }
