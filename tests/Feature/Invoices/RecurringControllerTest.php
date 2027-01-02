@@ -140,6 +140,22 @@ class RecurringControllerTest extends AbstractTestCase
     }
 
     #[Test]
+    public function it_shows_a_flash_alert_on_the_recurring_invoice_list(): void
+    {
+        /* Arrange: a flash message set by the previous request, as a delete leaves it */
+        $this->sessionData['alert_error'] = 'Flash probe recurring_invoice 7Q';
+        $this->sessionData['__ci_vars']   = ['alert_error' => 'new'];
+
+        /* Act */
+        $response = $this->get('/invoices/recurring/index');
+
+        /* Assert */
+        $this->assertResponseOk($response);
+        $this->assertResponseBodyContains($response, 'alert-danger');
+        $this->assertResponseBodyContains($response, 'Flash probe recurring_invoice 7Q');
+    }
+
+    #[Test]
     public function it_does_not_delete_a_recurring_schedule_on_a_plain_get_request(): void
     {
         /* Arrange */
