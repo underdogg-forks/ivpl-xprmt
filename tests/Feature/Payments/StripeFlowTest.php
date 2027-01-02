@@ -30,8 +30,10 @@ class StripeFlowTest extends AbstractTestCase
         // StripeClient's constructor validates api_key eagerly, before any guard
         // clause runs, so every test — even the 404 ones — needs a syntactically
         // valid (encrypted-at-rest, like the real setting) fake key.
+        // GHSA-7ch9-fxq2-w928: a live key is required for checkout session creation;
+        // test keys (sk_test_*) are rejected before any Stripe call.
         require_once ROOT_PATH . '/application/libraries/Cryptor.php';
-        $ciphertext = Cryptor::Encrypt('sk_test_fake_key', self::ENCRYPTION_KEY);
+        $ciphertext = Cryptor::Encrypt('sk_live_fake_key', self::ENCRYPTION_KEY);
         $this->databaseInsertOrIgnore('ip_settings', ['setting_key' => 'gateway_stripe_apiKey', 'setting_value' => $ciphertext]);
 
         // Online payments and the Stripe gateway are enabled by default for every
@@ -744,5 +746,63 @@ class StripeFlowTest extends AbstractTestCase
             'cancellation_reason'    => null,
             'last_payment_error'     => null,
         ], $overrides))];
+    }
+
+    #[Test]
+    #[Group('security')]
+    public function it_rejects_test_mode_api_key_in_checkout_session_creation(): void
+    {
+        /* Arrange: a test-mode Stripe API key must not create a checkout session
+         * for a real invoice (GHSA-7ch9-fxq2-w928). */
+        require_once ROOT_PATH . '/application/libraries/Cryptor.php';
+        $this->databaseUpdate('ip_settings', ['setting_value' => Cryptor::Encrypt('sk_test_fake_key', self::ENCRYPTION_KEY)], ['setting_key' => 'gateway_stripe_apiKey']);
+
+        $invoiceId   = $this->seedPayableInvoice();
+        $urlKey      = $this->databaseFetchOne('ip_invoices', ['invoice_id' => $invoiceId])['invoice_url_key'];
+        $countBefore = $this->databaseCount('ip_merchant_responses');
+
+        /* Act */
+        $response = $this->post('/guest/gateways/stripe/create_checkout_session/' . $urlKey);
+
+        /* Assert: test key is refused before any Stripe call */
+        $this->assertResponseStatusCode($response, 404, 'Test-mode Stripe API key must be refused for checkout session creation');
+
+        /* Assert: no merchant response recorded */
+        $countAfter = $this->databaseCount('ip_merchant_responses');
+        $this->assertSame($countBefore, $countAfter);
+        $this->assertDatabaseMissing('ip_merchant_responses', ['invoice_id' => $invoiceId]);
+
+        /* Restore live key for other tests */
+        $this->databaseUpdate('ip_settings', ['setting_value' => Cryptor::Encrypt('sk_live_fake_key', self::ENCRYPTION_KEY)], ['setting_key' => 'gateway_stripe_apiKey']);
+    }
+
+    #[Test]
+    #[Group('security')]
+    public function it_rejects_test_mode_session_in_callback(): void
+    {
+        /* Arrange: a Stripe session with livemode=false must not settle a real
+         * invoice (GHSA-7ch9-fxq2-w928). */
+        $invoiceId   = $this->seedPayableInvoice();
+        $urlKey      = $this->databaseFetchOne('ip_invoices', ['invoice_id' => $invoiceId])['invoice_url_key'];
+        $countBefore = $this->databaseCount('ip_payments');
+
+        $this->mockStripe([$this->sessionResponse([
+            'payment_status'      => 'paid',
+            'client_reference_id' => $urlKey,
+            'payment_intent'      => 'pi_test_mode_rejected',
+            'currency'            => 'eur',
+            'livemode'            => false,
+        ])]);
+
+        /* Act */
+        $response = $this->get('/guest/gateways/stripe/callback/cs_test_mode_rejected');
+
+        /* Assert: test-mode session is refused */
+        self::assertTrue($response->isRedirect(), 'Test-mode Stripe callback must be refused');
+        $this->assertDatabaseMissing('ip_payments', ['invoice_id' => $invoiceId]);
+
+        /* Assert: no new payment recorded */
+        $countAfter = $this->databaseCount('ip_payments');
+        $this->assertSame($countBefore, $countAfter);
     }
 }
